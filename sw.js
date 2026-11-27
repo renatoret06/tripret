@@ -4,7 +4,7 @@
  * Estratégia: busca primeiro na rede (sempre a versão mais nova); sem internet, usa a cópia guardada.
  * Os dados NÃO passam por aqui: ficam no IndexedDB e no Google Drive.
  */
-const CACHE = 'tripret-v2';
+const CACHE = 'tripret-v3';
 const ARQUIVOS = [
   './', 'index.html', 'estilo.css', 'app.js', 'motor.js', 'armazem.js', 'sync.js', 'relatorio.js', 'config.js',
   'manifest.webmanifest', 'vendor/echarts.min.js',
@@ -27,7 +27,7 @@ self.addEventListener('fetch', ev => {
   ev.respondWith((async () => {
     const cache = await caches.open(CACHE);
     // Com internet, sempre a versão mais nova (e o cache é atualizado); sem internet ou rede lenta, a guardada.
-    const daRede = fetch(ev.request).then(r => { if (r.ok) cache.put(ev.request, r.clone()); return r; });
+    const daRede = fetch(ev.request.url, { cache: 'no-cache' }).then(r => { if (r.ok) cache.put(ev.request, r.clone()); return r; });
     const limite = new Promise(ok => setTimeout(ok, 4000));
     try {
       const r = await Promise.race([daRede, limite]);
