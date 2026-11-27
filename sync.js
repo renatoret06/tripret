@@ -24,7 +24,8 @@ const Sync = (() => {
   const ouvintes = new Set();
 
   const avisar = () => ouvintes.forEach(f => f(situacao()));
-  const persistir = () => Armazem.gravarSync(est);
+  const canal = 'BroadcastChannel' in window ? new BroadcastChannel('tripret') : null;
+  const persistir = async () => { await Armazem.gravarSync(est); canal?.postMessage({ tipo: 'sync' }); };
   const online = () => navigator.onLine !== false;
 
   function situacao() {
@@ -113,7 +114,7 @@ const Sync = (() => {
   }
 
   async function enviar({ id, nome, pai, conteudo, tipo }) {
-    const campos = 'id,version,modifiedTime';
+    const campos = 'id,version,md5Checksum,modifiedTime';
     if (id) {
       return json(`${UPLOAD}/${id}?uploadType=media&fields=${campos}`, { method: 'PATCH', headers: { 'Content-Type': tipo }, body: conteudo });
     }
@@ -150,20 +151,32 @@ const Sync = (() => {
     const p = await pastas();
     if (est.fileId) {
       try {
-        const r = await json(`${API}/${est.fileId}?fields=id,version,modifiedTime,trashed`);
+        const r = await json(`${API}/${est.fileId}?fields=id,version,md5Checksum,modifiedTime,trashed`);
         if (!r.trashed) return r;
       } catch (e) { if (e.toque) throw e; }
     }
     const q = `name = 'TripRET.json' and '${p.raiz}' in parents and trashed = false`;
-    const r = await json(`${API}?q=${encodeURIComponent(q)}&fields=files(id,version,modifiedTime)&orderBy=modifiedTime desc&spaces=drive`);
+    const r = await json(`${API}?q=${encodeURIComponent(q)}&fields=files(id,version,md5Checksum,modifiedTime)&orderBy=modifiedTime desc&spaces=drive`);
     return r.files?.[0] || null;
   }
 
   // ---------------------------------------------------------------- o ciclo
+  /**
+   * O arquivo do Drive mudou desde a última sincronização deste aparelho?
+   * Compara a impressão digital do conteúdo (MD5): o número de versão do Drive também sobe
+   * por processos internos do Google, sem ninguém alterar nada.
+   */
+  function mudouNoDrive(remoto) {
+    if (!remoto) return false;
+    if (est.md5) return remoto.md5Checksum !== est.md5;
+    return remoto.version !== est.versao;          // sincronizações feitas antes desta correção
+  }
+
   async function ciclo() {
     const remoto = await arquivoDados();
     let doc = ganchos.doc();
-    if (remoto && remoto.version !== est.versao) {
+    if (remoto && est.md5 === undefined && remoto.version === est.versao) est.md5 = remoto.md5Checksum;
+    if (mudouNoDrive(remoto)) {
       // O Drive mudou desde a última vez (outro aparelho enviou).
       const deles = await (await drive(`${API}/${remoto.id}?alt=media`)).json();
       let usar = 'remoto';
@@ -171,7 +184,7 @@ const Sync = (() => {
       else if (est.pendente && !est.fileId && doc.viagens.length) usar = await ganchos.conflito({ local: doc, remoto: deles, primeira: true });
       if (usar === 'remoto') {
         await ganchos.trocar(deles);
-        Object.assign(est, { fileId: remoto.id, versao: remoto.version, pendente: false });
+        Object.assign(est, { fileId: remoto.id, versao: remoto.version, md5: remoto.md5Checksum, pendente: false });
         return;
       }
     }
@@ -182,9 +195,12 @@ const Sync = (() => {
     await ganchos.gravarDoc(doc);
     const conteudo = JSON.stringify(doc);
     const r = await enviar({ id: remoto?.id, nome: 'TripRET.json', pai: (await pastas()).raiz, conteudo, tipo: 'application/json' });
-    Object.assign(est, { fileId: r.id, versao: r.version });
+    Object.assign(est, { fileId: r.id, versao: r.version, md5: r.md5Checksum });
     if ((est.mudancas || 0) === marca) est.pendente = false;   // alterações feitas durante o envio continuam pendentes
   }
+
+  // Várias janelas do TripRET abertas (aba do navegador + app instalado) não sincronizam ao mesmo tempo.
+  const umaJanelaPorVez = f => (navigator.locks ? navigator.locks.request('tripret-sync', f) : f());
 
   /** Sincroniza agora. Sem `interativo`, não abre login: se faltar o token, só avisa que precisa de um toque. */
   async function sincronizar({ interativo = false } = {}) {
@@ -198,7 +214,10 @@ const Sync = (() => {
         else carregarGis().catch(() => {});
         await pedirToken(interativo);
         if (!est.conectado) { est.conectado = true; await persistir(); }
-        await ciclo();
+        await umaJanelaPorVez(async () => {
+          est = { ...est, ...(await Armazem.lerSync()), conectado: true };
+          await ciclo();
+        });
         est.ultima = new Date().toISOString();
         est.erro = '';
       } catch (e) {
@@ -217,6 +236,13 @@ const Sync = (() => {
     async iniciar(g) {
       ganchos = g;
       est = await Armazem.lerSync();
+      canal?.addEventListener('message', async ev => {
+        if (ev.data?.tipo !== 'sync' || rodando) return;
+        est = await Armazem.lerSync();
+        avisar();
+        // Alteração feita em outra janela sem login válido: esta, que tem, envia por ela.
+        if (est.pendente && tokenValido()) { clearTimeout(relogio); relogio = setTimeout(() => sincronizar(), 4000); }
+      });
       addEventListener('online', () => sincronizar());
       addEventListener('offline', avisar);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
@@ -233,6 +259,7 @@ const Sync = (() => {
     },
     /** Chamado a cada alteração dos dados. */
     async alterado() {
+      est = { ...est, ...(await Armazem.lerSync()) };   // outra janela pode ter sincronizado agora há pouco
       est.pendente = true;
       est.mudancas = (est.mudancas || 0) + 1;
       await persistir();

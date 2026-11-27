@@ -79,9 +79,20 @@ let motor;
 const pronto = (async () => {
   motor = new Motor(await Armazem.lerDoc(), {
     imagens: Armazem.imagens, local: Armazem.local, miniatura: d => miniaturaDe(d), baixarImagem: id => Sync.baixarImagem(id),
-    gravado: async doc => { doc.alterado_por = APARELHO; await Armazem.gravarDoc(doc); Sync.alterado(); },
+    gravado: async doc => { doc.alterado_por = APARELHO; await Armazem.gravarDoc(doc); avisarJanelas(); Sync.alterado(); },
   });
 })();
+
+// Outras janelas do TripRET abertas neste aparelho (aba do navegador, app instalado): quando uma grava,
+// as outras recarregam os dados, para nenhuma trabalhar sobre uma cópia velha.
+const canalDados = 'BroadcastChannel' in window ? new BroadcastChannel('tripret-dados') : null;
+const avisarJanelas = () => canalDados?.postMessage('doc');
+canalDados?.addEventListener('message', async () => {
+  await pronto;
+  motor.trocarDocumento(await Armazem.lerDoc());
+  E.capas = {}; E.minis = {};
+  recarregar().catch(falha);
+});
 
 async function api(metodo, ...args) {
   await pronto;
@@ -1725,10 +1736,11 @@ recarregar().then(() => {
   });
   Sync.iniciar({
     doc: () => motor.doc,
-    gravarDoc: doc => Armazem.gravarDoc(doc),
+    gravarDoc: async doc => { await Armazem.gravarDoc(doc); avisarJanelas(); },
     trocar: async doc => {
       motor.trocarDocumento(doc);
       await Armazem.gravarDoc(doc);
+      avisarJanelas();
       E.capas = {}; E.minis = {};
       await recarregar();
       aplicarTema(E.config.tema || 'claro');

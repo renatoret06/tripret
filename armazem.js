@@ -13,7 +13,11 @@ const Armazem = (() => {
         req.result.createObjectStore('kv');          // 'doc' (dados) e 'sync' (estado da sincronização)
         req.result.createObjectStore('imagens');     // 'foto:12', 'foto:12:mini', 'capa:3', 'capa:3:mini' → data URL
       };
-      req.onsuccess = () => ok(req.result);
+      req.onsuccess = () => {
+        // Outra janela precisa mudar a estrutura do banco: esta solta a conexão para não travar aquela.
+        req.result.onversionchange = () => { req.result.close(); banco = null; };
+        ok(req.result);
+      };
       req.onerror = () => erro(req.error);
     });
     return banco;
