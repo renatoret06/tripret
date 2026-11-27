@@ -4,7 +4,7 @@
  * Estratégia: busca primeiro na rede (sempre a versão mais nova); sem internet, usa a cópia guardada.
  * Os dados NÃO passam por aqui: ficam no IndexedDB e no Google Drive.
  */
-const CACHE = 'tripret-v1';
+const CACHE = 'tripret-v2';
 const ARQUIVOS = [
   './', 'index.html', 'estilo.css', 'app.js', 'motor.js', 'armazem.js', 'sync.js', 'relatorio.js', 'config.js',
   'manifest.webmanifest', 'vendor/echarts.min.js',
