@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f8a7a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TripRET">
+<title>TripRET</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="barra-movel">
+  <button data-acao="menu" aria-label="Abrir menu">☰</button>
+  <div class="marca">Trip<span>RET</span></div>
+  <span id="titulo-movel"></span>
+</header>
+<div id="veu" data-acao="menu"></div>
+
+<aside id="lateral">
+  <div class="marca">Trip<span>RET</span></div>
+
+  <div class="bloco-viagem">
+    <label for="viagem">Viagem</label>
+    <button id="capa-lateral" data-pagina="inicio" title="Ir para a Página inicial"></button>
+    <select id="viagem"></select>
+    <div class="linha-botoes">
+      <button id="nova-viagem" title="Criar outra viagem">+ Nova</button>
+      <button id="renomear-viagem">Renomear</button>
+      <button id="excluir-viagem" class="texto-perigo">Excluir</button>
+    </div>
+  </div>
+
+  <nav>
+    <button data-pagina="inicio"><i>◐</i> Página inicial</button>
+    <button data-pagina="plano"><i>▤</i> Planejamento</button>
+    <button data-pagina="notas"><i>☰</i> Notas de Planejamento</button>
+    <button data-pagina="custos"><i>▦</i> Gastos efetivos</button>
+    <button data-pagina="bagagem"><i><svg class="ico-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18M8 11v4M16 11v4"/></svg></i> Bagagem</button>
+    <button data-pagina="diario"><i>✎</i> Diário</button>
+    <button data-pagina="ajustes"><i>⚙</i> Configurações</button>
+    <hr>
+    <button data-acao="relatorio"><i>⇩</i> Gerar relatório</button>
+  </nav>
+
+  <div class="rodape-lateral">
+    <button id="sync" class="desligado" data-acao="sincronizar" title="Sincronizar agora com o Google Drive">
+      <i class="luz"></i><span data-sync-texto></span></button>
+    <button id="tema">Tema escuro</button>
+  </div>
+</aside>
+
+<main>
+  <section id="vazio" class="oculto">
+    <div class="marca grande">Trip<span>RET</span></div>
+    <p class="sub">Nenhuma viagem neste aparelho ainda.</p>
+    <button class="primario" id="primeira-viagem">Criar minha primeira viagem</button>
+    <button id="vazio-conectar" class="oculto">Conectar ao Google Drive</button>
+    <button id="vazio-importar">Importar cópia de segurança…</button>
+  </section>
+  <section id="pag-inicio" class="pagina oculto"></section>
+  <section id="pag-plano" class="pagina oculto"></section>
+  <section id="pag-notas" class="pagina oculto"></section>
+  <section id="pag-custos" class="pagina oculto"></section>
+  <section id="pag-bagagem" class="pagina oculto"></section>
+  <section id="pag-diario" class="pagina oculto"></section>
+  <section id="pag-ajustes" class="pagina oculto"></section>
+</main>
+
+<dialog id="modal"></dialog>
+<dialog id="confirma"></dialog>
+<div id="aviso" class="oculto"></div>
+<input type="file" id="arquivo-fotos" accept="image/*" multiple hidden>
+<input type="file" id="arquivo-capa" accept="image/*" hidden>
+<input type="file" id="arquivo-copia" accept=".json,application/json" hidden>
+<datalist id="meios">
+  <option>Carro</option><option>Ônibus</option><option>Avião</option><option>Barco</option>
+  <option>Balsa</option><option>Trem</option><option>Táxi / app</option><option>A pé</option>
+</datalist>
+
+<script src="config.js"></script>
+<script src="armazem.js"></script>
+<script src="motor.js"></script>
+<script src="relatorio.js"></script>
+<script src="sync.js"></script>
+<script src="vendor/echarts.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
