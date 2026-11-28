@@ -485,3 +485,43 @@ dialog.capa-dlg { width: 680px; }
   .viajante-linha select { flex: 1; }
   #aviso { bottom: calc(16px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
 }
+
+/* ------------------------------------------------------------ gasto por voz */
+#botao-voz { display: none; }
+@media (max-width: 900px), (pointer: coarse) {
+  #botao-voz {
+    display: block; position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 15;
+    width: 58px; height: 58px; border-radius: 50%; border: none; background: var(--cor); color: #fff; font-size: 24px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+  }
+  body.menu-aberto #botao-voz { display: none; }
+}
+dialog.voz-dlg { width: 440px; }
+.voz { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.voz-destino { display: flex; flex-direction: column; margin: 0; }
+.voz-destino small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+.voz-destino b { font-size: 20px; }
+.voz-destino span { color: var(--suave); font-size: 13px; }
+.microfone { width: 110px; height: 110px; border-radius: 50%; font-size: 44px; border: none; background: var(--cor); color: #fff; margin: 8px 0 2px; box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
+.microfone:disabled { background: var(--hover); color: var(--suave); box-shadow: none; }
+.microfone.ouvindo { animation: pulsar 1.1s infinite; }
+@keyframes pulsar { 0% { box-shadow: 0 0 0 0 var(--cor-media); } 100% { box-shadow: 0 0 0 22px transparent; } }
+.voz-estado { margin: 0; color: var(--suave); font-size: 13.5px; }
+.voz-ouvido { margin: 0; min-height: 1.4em; font-size: 16px; font-weight: 600; }
+.voz-texto { display: flex; gap: 6px; width: 100%; }
+.voz-texto input { flex: 1; }
+.voz-resultado { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.voz-lancados { text-align: left; background: var(--cor-suave); border: 1px solid var(--cor-media); border-radius: 12px; padding: 8px 12px; }
+.voz-lancados p { margin: 3px 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.voz-lancados p span { margin-left: auto; color: var(--suave); font-size: 12.5px; }
+.voz-lancados em { color: #b07800; font-style: normal; font-weight: 600; }
+.voz-lancados .linha-botoes { margin-top: 6px; }
+.voz .acoes { width: 100%; }
+.desc-custo { display: flex; align-items: center; }
+.desc-custo input { flex: 1; }
+.selo-revisar { flex: none; border: none; background: #fff3cd; color: #8a6100; font-size: 11.5px; font-weight: 600; border-radius: 9px; padding: 1px 8px; margin-right: 6px; white-space: nowrap; }
+:root[data-tema="escuro"] .selo-revisar { background: #4a3b10; color: #f3d27a; }
+tr.revisar td { background: rgba(255, 193, 7, .08); }
+.aviso-revisar { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #fff3cd; border-color: #f0d68a; color: #6b4d00; font-weight: 600; }
+.aviso-revisar span { margin-left: auto; }
+:root[data-tema="escuro"] .aviso-revisar { background: #3d3210; border-color: #6b5718; color: #f3d27a; }

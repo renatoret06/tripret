@@ -716,6 +716,7 @@ function paginaInicio() {
         <button class="primario" data-novo="eventos:">+ Evento</button>
       </div>
     </div>
+    ${avisoRevisar()}
     <div class="resumo">${montar(cartoes, Object.keys(cartoes))}</div>
     <div class="duas ${lado ? '' : 'so'}">
       <div class="coluna"><div class="cartao">${calendario()}</div>${montar(paineis, ['evolucao'])}</div>
@@ -793,10 +794,11 @@ function paginaPlano() {
 // ------------------------------------------------------------------ gastos efetivos
 function linhaCusto(c) {
   const id = c.id || 'novo';
-  return `<tr data-id="${id}" class="${c.id ? '' : 'novo'}">
+  return `<tr data-id="${id}" class="${c.id ? '' : 'novo'} ${c.revisar ? 'revisar' : ''}">
     <td><input type="date" name="data" value="${c.data}"></td>
     <td><select name="categoria">${E.categorias.map(k => `<option ${k === c.categoria ? 'selected' : ''}>${k}</option>`).join('')}</select></td>
-    <td><input name="descricao" value="${esc(c.descricao)}" placeholder="${c.id ? '' : 'Novo lançamento…'}"></td>
+    <td><div class="desc-custo"><input name="descricao" value="${esc(c.descricao)}" placeholder="${c.id ? '' : 'Novo lançamento…'}">
+      ${c.revisar ? '<button class="selo-revisar" data-acao="revisado" title="Lançado por voz sem certeza da categoria ou do valor. Corrija o que precisar ou toque para confirmar.">a revisar ✓</button>' : ''}</div></td>
     <td class="val"><input name="valor" inputmode="decimal" value="${numero(c.valor)}" placeholder="0,00"></td>
     <td class="x"><button data-acao="${c.id ? 'excluir-custo' : 'adicionar-custo'}" title="${c.id ? 'Excluir' : 'Adicionar (Enter ou Ctrl +)'}">${c.id ? '✕' : '+'}</button></td></tr>`;
 }
@@ -811,6 +813,7 @@ function paginaCustos() {
   $('#pag-custos').innerHTML = `
     <div class="topo"><div class="titulo"><h1>Gastos efetivos</h1>
       <p>${esc(v.nome)} · lance os gastos reais à medida que a viagem acontece</p></div>
+      <button class="primario" data-acao="voz">🎤 Gasto por voz</button>
       <div class="segmentado"><button data-visao="cartoes" class="${emGrafico ? '' : 'ativo'}">Cartões</button>
         <button data-visao="grafico" class="${emGrafico ? 'ativo' : ''}">Gráfico</button></div></div>
     ${emGrafico
@@ -1454,6 +1457,121 @@ function baixarArquivo(blob, nome) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+// ------------------------------------------------------------------ gasto por voz
+// Fala "Jantar, duzentos e vinte reais" e o gasto entra como Gasto efetivo de hoje na viagem em vigor.
+// Sem internet, o reconhecimento do navegador não funciona: usa-se o microfone do teclado (Gboard) no campo de texto.
+
+/** Viagem que recebe o gasto: a que está acontecendo hoje; senão, a próxima planejada; senão, nenhuma. */
+function viagemDoGasto() {
+  const h = hoje();
+  const agora = E.viagens.filter(v => v.inicio <= h && h <= v.fim).sort((a, b) => (a.inicio < b.inicio ? 1 : -1))[0];
+  if (agora) return agora;
+  return E.viagens.filter(v => v.inicio > h).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))[0] || null;
+}
+
+function avisoRevisar() {
+  const n = E.d.custos.filter(c => c.revisar).length;
+  return n ? `<button class="aviso-revisar" data-pagina="custos">🎤 ${plural(n, 'gasto lançado por voz precisa', 'gastos lançados por voz precisam')} de revisão
+    <span>Revisar →</span></button>` : '';
+}
+
+let reconhecedor = null;
+function abrirVoz({ automatico = false } = {}) {
+  const alvo = viagemDoGasto();
+  const dlg = $('#modal');
+  dlg.className = 'voz-dlg';
+  if (!alvo) {
+    dlg.innerHTML = `<h3>Gasto por voz</h3><p>Não há nenhuma viagem em andamento nem planejada para receber o gasto.</p>
+      <p class="sub">Crie a próxima viagem e tente de novo.</p><div class="acoes"><span class="esp"></span><button data-voz="fechar">Fechar</button></div>`;
+    dlg.onclick = ev => { if (ev.target.dataset.voz === 'fechar') dlg.close(); };
+    return dlg.showModal();
+  }
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const semRede = !navigator.onLine;
+  const h = hoje();
+  dlg.innerHTML = `<div class="voz">
+    <p class="voz-destino"><small>Lançar em</small><b>${esc(alvo.nome)}</b><span>${SEMANA_LONGA[diaSemana(h)]}, ${curta(h)}${h < alvo.inicio ? ' · antes da viagem' : ''}</span></p>
+    <button class="microfone" data-voz="ouvir" ${Rec && !semRede ? '' : 'disabled'} aria-label="Falar o gasto">🎤</button>
+    <p class="voz-estado">${!Rec ? 'Este navegador não reconhece voz. Use o microfone do teclado no campo abaixo.'
+      : semRede ? 'Sem internet: toque no campo abaixo e use o <b>microfone do teclado</b>.'
+      : 'Toque e fale, por exemplo: <i>“Jantar, duzentos e vinte reais”</i>'}</p>
+    <p class="voz-ouvido"></p>
+    <form class="voz-texto"><input name="frase" autocomplete="off" placeholder="Ou digite (ou dite pelo teclado)…"><button class="primario">Lançar</button></form>
+    <div class="voz-resultado"></div>
+    <div class="acoes"><span class="esp"></span><button data-voz="fechar">Fechar</button></div></div>`;
+  const estado = $('.voz-estado', dlg), ouvido = $('.voz-ouvido', dlg), resultado = $('.voz-resultado', dlg);
+  const botao = $('.microfone', dlg), campo = $('[name=frase]', dlg);
+
+  async function lancar(frase) {
+    const gastos = Voz.interpretar(frase, motor.doc.custos);
+    if (!gastos.length) { estado.textContent = 'Não entendi nenhum gasto. Tente de novo.'; return; }
+    const ids = [];
+    try {
+      for (const g of gastos) ids.push((await api('salvar', 'custos', alvo.id, { data: h, ...g })).id);
+    } catch (e) { estado.textContent = e.message; return; }
+    resultado.insertAdjacentHTML('afterbegin', `<div class="voz-lancados" data-ids="${ids.join(',')}">
+      ${gastos.map(g => `<p><b>${moeda(g.valor)}</b> ${esc(g.descricao || '(sem descrição)')}<span>${g.categoria}${g.revisar ? ' · <em>a revisar</em>' : ''}</span></p>`).join('')}
+      <div class="linha-botoes"><button data-voz="desfazer">Desfazer</button><button data-voz="editar">Editar</button></div></div>`);
+    estado.innerHTML = `${plural(gastos.length, 'gasto lançado', 'gastos lançados')}. Pode falar o próximo.`;
+    ouvido.textContent = '';
+    campo.value = '';
+    recarregar().catch(falha);
+  }
+
+  function ouvir() {
+    if (reconhecedor) { reconhecedor.stop(); return; }
+    const r = reconhecedor = new Rec();
+    r.lang = 'pt-BR';
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    let final = '';
+    r.onstart = () => { botao.classList.add('ouvindo'); estado.textContent = 'Ouvindo…'; };
+    r.onresult = ev => {
+      let parcial = '';
+      for (const res of ev.results) (res.isFinal ? (final = res[0].transcript) : (parcial += res[0].transcript));
+      ouvido.textContent = final || parcial;
+    };
+    r.onerror = ev => {
+      estado.innerHTML = {
+        'no-speech': 'Não ouvi nada. Toque no microfone e fale de novo.',
+        'not-allowed': automatico ? 'Toque no microfone para falar.' : 'O microfone está bloqueado. Libere o microfone para o TripRET nas configurações do navegador.',
+        'network': 'Sem internet: toque no campo abaixo e use o <b>microfone do teclado</b>.',
+      }[ev.error] || 'Não foi possível ouvir. Use o campo abaixo.';
+      if (ev.error === 'network') campo.focus();
+    };
+    r.onend = () => {
+      reconhecedor = null;
+      botao.classList.remove('ouvindo');
+      automatico = false;
+      if (final.trim()) lancar(final);
+      else if (estado.textContent === 'Ouvindo…') estado.textContent = 'Não ouvi nada. Toque no microfone e fale de novo.';
+    };
+    try { r.start(); } catch { reconhecedor = null; }
+  }
+
+  $('form', dlg).onsubmit = ev => { ev.preventDefault(); if (campo.value.trim()) lancar(campo.value); };
+  dlg.onclick = async ev => {
+    const acao = ev.target.closest('[data-voz]')?.dataset.voz;
+    if (acao === 'ouvir') ouvir();
+    if (acao === 'fechar') dlg.close();
+    const bloco = ev.target.closest('.voz-lancados');
+    if (acao === 'desfazer' && bloco) {
+      for (const id of bloco.dataset.ids.split(',')) await api('excluir', 'custos', +id).catch(falha);
+      bloco.innerHTML = '<p class="sub">Lançamento desfeito.</p>';
+      recarregar().catch(falha);
+    }
+    if (acao === 'editar') {
+      dlg.close();
+      E.pagina = 'custos';
+      await recarregar(alvo.id);
+    }
+  };
+  dlg.addEventListener('close', () => { reconhecedor?.abort(); reconhecedor = null; dlg.onclick = null; dlg.className = ''; }, { once: true });
+  dlg.showModal();
+  if (semRede || !Rec) campo.focus();
+  else if (automatico) ouvir();
+}
+
 // ------------------------------------------------------------------ sincronização e cópia de segurança
 const quando = iso => {
   if (!iso) return 'nunca';
@@ -1629,6 +1747,11 @@ document.addEventListener('click', ev => {
   else if (d.acao === 'menu') document.body.classList.toggle('menu-aberto');
   else if (d.acao === 'painel-padrao') { E.painel = [...PAINEL_PADRAO]; configurar('painel', JSON.stringify(E.painel)); desenhar(); }
   else if (d.acao === 'adicionar-custo') gravarCusto(alvo.closest('tr'));
+  else if (d.acao === 'voz') abrirVoz();
+  else if (d.acao === 'revisado') {
+    const c = E.d.custos.find(x => x.id === +alvo.closest('tr').dataset.id);
+    api('salvar', 'custos', E.d.viagem.id, { ...c, revisar: 0 }).then(() => recarregar()).catch(falha);
+  }
   else if (d.acao === 'excluir-custo') api('excluir', 'custos', +alvo.closest('tr').dataset.id).then(() => recarregar()).catch(falha);
 });
 
@@ -1748,5 +1871,10 @@ recarregar().then(() => {
     conflito: escolherVersao,
   });
 }).catch(falha);
+
+if (new URLSearchParams(location.search).has('voz')) {
+  history.replaceState(null, '', location.pathname);
+  pronto.then(() => setTimeout(() => abrirVoz({ automatico: true }), 300));
+}
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

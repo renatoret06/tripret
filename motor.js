@@ -19,7 +19,7 @@ const TABELAS = {
   hospedagens: ['tipo', 'nome', 'checkin', 'checkout', 'comentario', 'valor', 'reservado'],
   passeios: ['data', 'hora_inicio', 'hora_fim', 'titulo', 'comentario', 'valor', 'reservado'],
   itens: ['data', 'categoria', 'descricao', 'comentario', 'valor', 'km'],
-  custos: ['data', 'categoria', 'descricao', 'valor'],
+  custos: ['data', 'categoria', 'descricao', 'valor', 'revisar'],   // revisar: lançado por voz sem certeza
   bagagem: ['texto', 'feito', 'ordem', 'grupo_id', 'viajante_id'],
   bagagem_grupos: ['nome', 'ordem', 'viajante_id'],
   viajantes: ['nome', 'ordem'],
@@ -378,7 +378,7 @@ class Motor {
   _validar_custos(r) {
     const categoria = _texto(r.categoria);
     if (!CATEGORIAS.includes(categoria)) throw new ErroValidacao('Categoria inválida.');
-    return { data: _data(r.data, 'Dia'), categoria, descricao: _texto(r.descricao), valor: _valor(r.valor) };
+    return { data: _data(r.data, 'Dia'), categoria, descricao: _texto(r.descricao), valor: _valor(r.valor), revisar: _bool(r.revisar) };
   }
 
   // ------------------------------------------------------------ bagagem
