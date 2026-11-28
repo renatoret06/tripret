@@ -57,9 +57,12 @@ h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
 h1 { font-size: 26px; }
 h2 { font-size: 15px; }
 
-.marca { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
-.marca span { color: var(--cor); }
-.marca.grande { font-size: 44px; }
+/* Nome do app: "Trip" em letra cursiva (Pacifico), "RET" quadrado e grosso (Russo One), e o nosso jipe ao lado. */
+.marca { --vao: 7px; display: flex; align-items: center; gap: var(--vao); font-size: 22px; line-height: 1; white-space: nowrap; }
+.marca .jipe { height: 1.35em; width: auto; flex: none; }
+.marca .trip { font-family: "Pacifico", "Segoe Script", cursive; font-weight: 400; font-size: 1.05em; letter-spacing: 0; margin-top: -.12em; }
+.marca .ret { font-family: "Russo One", "Arial Black", sans-serif; font-weight: 400; color: var(--cor); letter-spacing: .02em; margin-left: calc(2px - var(--vao)); }
+.marca.grande { font-size: 44px; --vao: 12px; }
 
 /* ------------------------------------------------------------ lateral */
 #lateral {

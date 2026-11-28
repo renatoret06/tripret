@@ -11,18 +11,21 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pacifico&family=Russo+One&display=swap">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <header id="barra-movel">
   <button data-acao="menu" aria-label="Abrir menu">☰</button>
-  <div class="marca">Trip<span>RET</span></div>
+  <div class="marca"><img class="jipe" src="icones/jipe.png" alt=""><span class="trip">Trip</span><span class="ret">RET</span></div>
   <span id="titulo-movel"></span>
 </header>
 <div id="veu" data-acao="menu"></div>
 
 <aside id="lateral">
-  <div class="marca">Trip<span>RET</span></div>
+  <div class="marca"><img class="jipe" src="icones/jipe.png" alt=""><span class="trip">Trip</span><span class="ret">RET</span></div>
 
   <div class="bloco-viagem">
     <label for="viagem">Viagem</label>
@@ -56,7 +59,7 @@
 
 <main>
   <section id="vazio" class="oculto">
-    <div class="marca grande">Trip<span>RET</span></div>
+    <div class="marca grande"><img class="jipe" src="icones/jipe.png" alt=""><span class="trip">Trip</span><span class="ret">RET</span></div>
     <p class="sub">Nenhuma viagem neste aparelho ainda.</p>
     <button class="primario" id="primeira-viagem">Criar minha primeira viagem</button>
     <button id="vazio-conectar" class="oculto">Conectar ao Google Drive</button>

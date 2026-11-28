@@ -4,11 +4,11 @@
  * Estratégia: busca primeiro na rede (sempre a versão mais nova); sem internet, usa a cópia guardada.
  * Os dados NÃO passam por aqui: ficam no IndexedDB e no Google Drive.
  */
-const CACHE = 'tripret-v5';
+const CACHE = 'tripret-v6';
 const ARQUIVOS = [
   './', 'index.html', 'estilo.css', 'app.js', 'motor.js', 'armazem.js', 'sync.js', 'relatorio.js', 'config.js', 'voz.js',
   'manifest.webmanifest', 'vendor/echarts.min.js',
-  'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-maskable-192.png', 'icones/icone-maskable-512.png', 'icones/voz-192.png',
+  'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-maskable-192.png', 'icones/icone-maskable-512.png', 'icones/voz-192.png', 'icones/jipe.png',
 ];
 
 self.addEventListener('install', ev => {
@@ -23,6 +23,12 @@ self.addEventListener('activate', ev => {
 
 self.addEventListener('fetch', ev => {
   const url = new URL(ev.request.url);
+  // Fontes do nome (Google Fonts): guardadas na primeira vez e servidas do cache, para abrir sem internet.
+  if (ev.request.method === 'GET' && /^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+    ev.respondWith(caches.open(CACHE).then(async cache => (await cache.match(ev.request))
+      || fetch(ev.request).then(r => { if (r.ok || r.type === 'opaque') cache.put(ev.request, r.clone()); return r; })));
+    return;
+  }
   if (ev.request.method !== 'GET' || url.origin !== location.origin) return;   // Google e Drive vão direto à rede
   ev.respondWith((async () => {
     const cache = await caches.open(CACHE);
