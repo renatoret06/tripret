@@ -62,12 +62,13 @@ const PAINEL = [
   { id: 'calendario', grupo: 'Painéis e gráficos', nome: 'Calendário', fixo: true },
   { id: 'evolucao', grupo: 'Painéis e gráficos', nome: 'Gráfico: evolução do planejado × efetivo (acumulado ou por dia)' },
   { id: 'categorias', grupo: 'Painéis e gráficos', nome: 'Barras: planejado × efetivo por categoria' },
+  { id: 'comparativo', grupo: 'Painéis e gráficos', nome: 'Colunas: total planejado × total efetivo por categoria' },
   { id: 'rosca', grupo: 'Painéis e gráficos', nome: 'Rosca: distribuição do gasto efetivo' },
   { id: 'segmentos', grupo: 'Painéis e gráficos', nome: 'Lista de segmentos' },
   { id: 'eventos', grupo: 'Painéis e gráficos', nome: 'Lista de eventos' },
 ];
 const PAINEL_PADRAO = ['contagem', 'estimado', 'efetivo', 'hospedagem', 'desloc', 'passeios', 'proximo',
-  'evolucao', 'categorias', 'segmentos', 'eventos'];
+  'evolucao', 'comparativo', 'categorias', 'segmentos', 'eventos'];
 const ativo = id => id === 'calendario' || E.painel.includes(id);
 
 // ------------------------------------------------------------------ dados no aparelho
@@ -578,6 +579,25 @@ function graficoColunas(el) {
   });
 }
 
+/** Colunas lado a lado por categoria: total planejado (cinza) × total efetivo (cor do app). */
+function graficoComparativo(el) {
+  const linhas = porCategoria().filter(l => l.planejado || l.efetivo);
+  const largura = el?.clientWidth || 0;
+  const estreito = largura < 560;
+  // Os valores em cima das colunas só aparecem quando cabem (cerca de 100 px por categoria).
+  const rotulo = { show: largura / Math.max(1, linhas.length) >= 100, position: 'top', fontSize: 11, color: css('--suave'), formatter: x => (x.value ? moedaCurta(x.value) : '') };
+  const coluna = { type: 'bar', barMaxWidth: 34, barGap: '12%', itemStyle: { borderRadius: [4, 4, 0, 0] }, label: rotulo };
+  grafico(el, {
+    grid: { left: 8, right: 14, top: 26, bottom: 34, containLabel: true },
+    xAxis: { type: 'category', data: linhas.map(l => l.cat), axisLabel: { interval: 0, rotate: estreito ? 35 : 0, fontSize: estreito ? 10.5 : 12 } },
+    yAxis: { type: 'value', axisLabel: { formatter: moedaCurta } },
+    series: [
+      { name: 'Planejado', data: linhas.map(l => +l.planejado.toFixed(2)), color: COR_PLANEJADO, ...coluna },
+      { name: 'Efetivo', data: linhas.map(l => +l.efetivo.toFixed(2)), color: css('--cor'), ...coluna, label: { ...rotulo, color: css('--texto'), fontWeight: 600 } },
+    ],
+  });
+}
+
 function graficoRosca(el) {
   const dados = porCategoria().filter(l => l.efetivo > 0).map(l => ({ name: l.cat, value: +l.efetivo.toFixed(2) }));
   grafico(el, {
@@ -696,6 +716,8 @@ function paginaInicio() {
         <span class="quando">${curta(s.inicio)} a ${curta(s.fim)}</span></button></li>`).join('')}</ul>`
         : '<p class="nada">Divida a viagem por lugar, ex.: Paraty, Ilha Grande.</p>'}</div>`,
     categorias: () => `<div class="cartao"><header><h2>Gastos por categoria</h2></header>${barrasPorCategoria()}</div>`,
+    comparativo: () => `<div class="cartao"><header><h2>Planejado × efetivo por categoria</h2></header>
+      ${r.planejado || r.efetivo ? '<div class="graf" id="graf-comparativo"></div>' : '<p class="nada">Ainda não há gastos planejados nem efetivos.</p>'}</div>`,
     rosca: () => `<div class="cartao"><header><h2>Distribuição do gasto efetivo</h2></header>
       ${r.efetivo ? '<div class="graf rosca" id="graf-rosca"></div>' : '<p class="nada">Ainda não há gastos efetivos lançados.</p>'}</div>`,
     eventos: () => `<div class="cartao"><header><h2>Eventos</h2><button class="mini" data-novo="eventos:">+</button></header>
@@ -719,11 +741,12 @@ function paginaInicio() {
     ${avisoRevisar()}
     <div class="resumo">${montar(cartoes, Object.keys(cartoes))}</div>
     <div class="duas ${lado ? '' : 'so'}">
-      <div class="coluna"><div class="cartao">${calendario()}</div>${montar(paineis, ['evolucao'])}</div>
+      <div class="coluna"><div class="cartao">${calendario()}</div>${montar(paineis, ['evolucao', 'comparativo'])}</div>
       ${lado ? `<div class="coluna">${lado}</div>` : ''}
     </div>`;
   ajustarRotulos();
   graficoEvolucao($('#graf-evolucao'));
+  graficoComparativo($('#graf-comparativo'));
   graficoRosca($('#graf-rosca'));
 }
 
@@ -1693,6 +1716,14 @@ async function recarregar(viagemId) {
   const ini = await api('iniciar');
   Object.assign(E, { viagens: ini.viagens, categorias: ini.categorias, simples: ini.categorias_simples, tipos: ini.tipos_hospedagem, config: ini.config });
   try { E.painel = JSON.parse(ini.config.painel); } catch { E.painel = [...PAINEL_PADRAO]; }
+  // Cartões criados depois que o usuário já tinha escolhido os seus: entram ligados uma vez (dá para desligar em Configurações).
+  for (const novo of ['comparativo']) {
+    if (ini.config.painel && !E.painel.includes(novo) && !(ini.config.painel_novos || '').split(',').includes(novo)) {
+      E.painel.push(novo);
+      configurar('painel', JSON.stringify(E.painel));
+      configurar('painel_novos', [...(ini.config.painel_novos || '').split(',').filter(Boolean), novo].join(','));
+    }
+  }
   const querido = viagemId ?? E.d?.viagem.id ?? +ini.config.ultima_viagem;
   const alvo = E.viagens.find(v => v.id === querido) || E.viagens[0];
   if (alvo?.id !== E.d?.viagem.id) { E.minis = {}; E.diaDiario = null; E.segNota = 0; }
