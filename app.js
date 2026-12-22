@@ -490,13 +490,15 @@ const porPlanejado = () => porCategoria().sort((a, b) => b.planejado - a.planeja
 
 /**
  * Divide o valor de um dia entre os segmentos dele: num dia de transição, metade para cada um
- * (com mais segmentos no mesmo dia, partes iguais). Devolve [[chave, parte]…].
+ * (com mais segmentos no mesmo dia, partes iguais). A Hospedagem não se divide: vai para o segmento
+ * de chegada, onde se dorme naquela noite. Devolve [[chave, parte]…].
  */
-function ratear(dia, valor) {
+function ratear(dia, valor, categoria) {
   const v = E.d.viagem;
   if (dia < v.inicio) return [['antes', valor]];
   if (dia > v.fim) return [['depois', valor]];
-  const segs = E.d.segmentos.filter(s => s.inicio <= dia && dia <= s.fim);
+  let segs = E.d.segmentos.filter(s => s.inicio <= dia && dia <= s.fim);
+  if (categoria === 'Hospedagem' && segs.some(s => s.fim > dia)) segs = segs.filter(s => s.fim > dia);
   return segs.length ? segs.map(s => [s.id, valor / segs.length]) : [['nenhum', valor]];
 }
 
@@ -507,9 +509,10 @@ function porSegmento() {
     ...E.d.segmentos.map(s => [s.id, nova(s.nome, s.cor, `${curta(s.inicio)} a ${curta(s.fim)}`)]),
     ['nenhum', nova('Sem segmento')], ['depois', nova('Depois da viagem')]]);
   for (const [dia, cats] of Object.entries(planejadoPorDia()))
-    for (const [k, parte] of ratear(dia, Object.values(cats).reduce((a, b) => a + b, 0))) mapa.get(k).planejado += parte;
+    for (const [cat, valor] of Object.entries(cats))
+      for (const [k, parte] of ratear(dia, valor, cat)) mapa.get(k).planejado += parte;
   for (const c of E.d.custos)
-    for (const [k, parte] of ratear(c.data, c.valor)) {
+    for (const [k, parte] of ratear(c.data, c.valor, c.categoria)) {
       const l = mapa.get(k);
       l.efetivo += parte;
       l.cats[c.categoria] = (l.cats[c.categoria] || 0) + parte;
@@ -752,6 +755,7 @@ function graficoSegmentoCategoria(el) {
   });
 }
 
+const LEGENDA_TRANSICAO = 'Em dias de transição, cada segmento fica com metade dos gastos; a hospedagem vai inteira para o segmento de chegada.';
 const bolaSeg = l => (l.cor ? `<i class="bola" style="background:${l.cor}"></i>` : '');
 const reais = v => `<span class="rs">R$ </span>${numeroBr(v)}`;
 
@@ -766,7 +770,7 @@ function tabelaSegmentoCategoria() {
       ? `<td class="n" style="background:color-mix(in srgb, var(--cor) ${Math.round(6 + 34 * l.cats[c] / max)}%, transparent)">${numeroBr(l.cats[c])}</td>`
       : '<td class="n vazio">–</td>')).join('')}</tr>`).join('')}</tbody>
     <tfoot><tr><td class="nome">Total</td><td class="n">${numeroBr(soma(E.d.custos))}</td>${cats.map(c => `<td class="n">${numeroBr(total(c))}</td>`).join('')}</tr></tfoot></table></div>
-    <p class="legenda">Gasto efetivo, em reais. Em dias de transição, cada segmento fica com metade.</p>`;
+    <p class="legenda">Gasto efetivo, em reais. ${LEGENDA_TRANSICAO}</p>`;
 }
 
 /** Planejado, efetivo e saldo de cada dia da viagem, ou somados por segmento. */
@@ -785,7 +789,7 @@ function tabelaSaldo() {
     <tbody>${linhas.map(l => `<tr class="${l.futuro ? 'futuro' : ''} ${l.hoje ? 'e-hoje' : ''}"><td class="data">${l.data}</td><td class="nome">${l.seg}</td>
       <td class="n">${reais(l.p)}</td><td class="n">${reais(l.e)}</td>${celula(l.p, l.e)}</tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="2">Total</td><td class="n">${reais(tp)}</td><td class="n">${reais(te)}</td>${celula(tp, te)}</tr></tfoot></table></div>
-    ${agrupar ? '<p class="legenda">Em dias de transição, cada segmento fica com metade do planejado e do efetivo.</p>' : ''}`;
+    ${agrupar ? `<p class="legenda">${LEGENDA_TRANSICAO}</p>` : ''}`;
 }
 
 // ------------------------------------------------------------------ página inicial
