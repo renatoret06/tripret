@@ -223,7 +223,7 @@ nav hr { border: none; border-top: 1px solid var(--borda); margin: 8px 4px; }
 .ficha.total { background: var(--cor-suave); border-color: var(--cor-media); }
 .painel-grafico { max-width: 1000px; margin-bottom: 16px; }
 .total-geral { color: var(--suave); } .total-geral b { color: var(--texto); }
-.graf { height: 280px; } .graf.alto { height: 320px; } .graf.rosca { height: 260px; }
+.graf { height: 280px; } .graf.alto { height: 320px; }
 .segmentado { display: flex; border: 1px solid var(--borda); border-radius: 9px; overflow: hidden; background: var(--cartao); }
 .segmentado button { border: none; border-radius: 0; padding: 5px 12px; font-size: 13px; background: none; }
 .segmentado button.ativo { background: var(--cor); color: #fff; font-weight: 600; }
@@ -528,3 +528,57 @@ tr.revisar td { background: rgba(255, 193, 7, .08); }
 .aviso-revisar { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #fff3cd; border-color: #f0d68a; color: #6b4d00; font-weight: 600; }
 .aviso-revisar span { margin-left: auto; }
 :root[data-tema="escuro"] .aviso-revisar { background: #3d3210; border-color: #6b5718; color: #f3d27a; }
+
+/* ------------------------------------------------------------ gráficos e tabelas de acompanhamento */
+.graf-caixa { position: relative; }
+.faixas-eixo { position: absolute; left: 0; right: 0; pointer-events: none; }
+.faixas-eixo .faixa { position: absolute; margin: 0; padding: 0 5px; }
+.legenda-segs { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 6px 0 0; font-size: 12px; color: var(--suave); }
+.legenda-segs i, .tab-dados .bola { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.opcao-graf { display: inline-flex; padding: 2px 4px; margin-bottom: 4px; font-size: 13px; gap: 7px; }
+.opcao-graf input { width: 15px; height: 15px; }
+.dica-graf { min-width: 170px; font-size: 13px; }
+.dica-graf strong { display: block; }
+.dica-graf small { display: block; color: var(--suave); font-size: 12px; white-space: normal; }
+.dica-linha { display: flex; align-items: center; gap: 7px; margin-top: 3px; }
+.dica-linha i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.dica-linha b { margin-left: auto; padding-left: 16px; font-variant-numeric: tabular-nums; }
+.dica-linha.total { border-top: 1px solid var(--borda); padding-top: 3px; }
+.dica-linha b.neg, .tab-saldo .saldo.neg { color: var(--perigo); }
+.dica-linha b.pos, .tab-saldo .saldo.pos { color: var(--ok); }
+.tab-rolar { overflow-x: auto; }
+.tab-dados { font-size: 13px; }
+.tab-dados th { padding: 7px 8px; font-size: 10.5px; }
+.tab-dados td { padding: 6px 8px; white-space: nowrap; }
+.tab-dados .n { text-align: right; font-variant-numeric: tabular-nums; }
+.tab-dados td.nome { white-space: normal; min-width: 90px; }
+.tab-dados td.vazio { color: var(--suave); }
+.tab-dados .forte { font-weight: 700; }
+.tab-dados small { color: var(--suave); }
+.tab-cats th { text-transform: none; letter-spacing: 0; font-size: 11.5px; padding: 7px 5px; }
+.tab-cats td { padding: 6px 5px; font-size: 12.5px; }
+.tab-cats th:first-child, .tab-cats td:first-child { position: sticky; left: 0; background: var(--cartao); }
+.um-seg { display: inline-block; margin-right: 10px; }
+.tab-saldo th:last-child { color: var(--texto); }
+.tab-saldo .saldo { font-weight: 700; font-size: 14px; background: var(--fundo); }
+.tab-saldo .saldo.neg { background: color-mix(in srgb, var(--perigo) 12%, transparent); }
+.tab-saldo .saldo.pos { background: color-mix(in srgb, var(--ok) 9%, transparent); }
+.tab-saldo tr.futuro td { opacity: .55; }
+.tab-saldo tr.e-hoje .data { color: var(--cor); font-weight: 700; }
+button.mini.primario { color: #fff; }
+.ajustes .cartao > header { flex-wrap: wrap; }
+
+.voz-manual { display: none; width: 100%; text-align: left; flex-direction: column; gap: 10px; }
+.voz-manual .primario { padding: 9px; }
+.voz.manual .voz-manual { display: flex; }
+.voz.manual .microfone, .voz.manual .voz-ouvido, .voz.manual .voz-texto { display: none; }
+
+@media (max-width: 900px) {
+  .tab-dados { font-size: 12px; }
+  .tab-dados th { padding: 6px 5px; font-size: 9.5px; letter-spacing: 0; }
+  .tab-dados td { padding: 6px 5px; }
+  .tab-dados td.nome { min-width: 70px; }
+  .tab-dados td.data { white-space: normal; }
+  .tab-dados .rs, .tab-saldo small { display: none; }
+  .tab-saldo .saldo { font-size: 12.5px; }
+}

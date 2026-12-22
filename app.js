@@ -48,24 +48,31 @@ const icone = nome => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="
 
 // O que pode aparecer na Página inicial (aba Configurações). O calendário é fixo.
 const PAINEL = [
-  { id: 'contagem', grupo: 'Cartões', nome: 'Contagem de dias até a viagem' },
-  { id: 'estimado', grupo: 'Cartões', nome: 'Gasto estimado' },
-  { id: 'efetivo', grupo: 'Cartões', nome: 'Gasto efetivo' },
-  { id: 'saldo', grupo: 'Cartões', nome: 'Saldo (estimado − efetivo)' },
-  { id: 'media', grupo: 'Cartões', nome: 'Gasto efetivo médio por dia' },
-  { id: 'hospedagem', grupo: 'Cartões', nome: 'Hospedagem reservada (noites)' },
-  { id: 'desloc', grupo: 'Cartões', nome: 'Deslocamentos reservados' },
-  { id: 'passeios', grupo: 'Cartões', nome: 'Passeios reservados' },
-  { id: 'planejados', grupo: 'Cartões', nome: 'Dias com planejamento' },
-  { id: 'diario', grupo: 'Cartões', nome: 'Dias com diário' },
-  { id: 'proximo', grupo: 'Cartões', nome: 'Próximo compromisso' },
-  { id: 'calendario', grupo: 'Painéis e gráficos', nome: 'Calendário', fixo: true },
-  { id: 'evolucao', grupo: 'Painéis e gráficos', nome: 'Gráfico: evolução do planejado × efetivo (acumulado ou por dia)' },
-  { id: 'categorias', grupo: 'Painéis e gráficos', nome: 'Barras: planejado × efetivo por categoria' },
-  { id: 'comparativo', grupo: 'Painéis e gráficos', nome: 'Colunas: total planejado × total efetivo por categoria' },
-  { id: 'rosca', grupo: 'Painéis e gráficos', nome: 'Rosca: distribuição do gasto efetivo' },
-  { id: 'segmentos', grupo: 'Painéis e gráficos', nome: 'Lista de segmentos' },
-  { id: 'eventos', grupo: 'Painéis e gráficos', nome: 'Lista de eventos' },
+  { id: 'contagem', fase: 'plano', grupo: 'Cartões', nome: 'Contagem de dias até a viagem' },
+  { id: 'estimado', fase: 'plano', grupo: 'Cartões', nome: 'Gasto estimado' },
+  { id: 'hospedagem', fase: 'plano', grupo: 'Cartões', nome: 'Hospedagem reservada (noites)' },
+  { id: 'desloc', fase: 'plano', grupo: 'Cartões', nome: 'Deslocamentos reservados' },
+  { id: 'passeios', fase: 'plano', grupo: 'Cartões', nome: 'Passeios reservados' },
+  { id: 'planejados', fase: 'plano', grupo: 'Cartões', nome: 'Dias planejados' },
+  { id: 'calendario', fase: 'plano', grupo: 'Painéis', nome: 'Calendário', fixo: true },
+  { id: 'segmentos', fase: 'plano', grupo: 'Painéis', nome: 'Lista de segmentos' },
+  { id: 'eventos', fase: 'plano', grupo: 'Painéis', nome: 'Lista de eventos' },
+  { id: 'efetivo', fase: 'viagem', grupo: 'Cartões', nome: 'Gasto efetivo' },
+  { id: 'saldo', fase: 'viagem', grupo: 'Cartões', nome: 'Saldo (estimado − efetivo)' },
+  { id: 'media', fase: 'viagem', grupo: 'Cartões', nome: 'Média por dia' },
+  { id: 'proximo', fase: 'viagem', grupo: 'Cartões', nome: 'Próximo compromisso' },
+  { id: 'diario', fase: 'viagem', grupo: 'Cartões', nome: 'Dias com diário' },
+  { id: 'evolucao', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Gráfico: planejado × efetivo, dia a dia (acumulado ou por dia)' },
+  { id: 'saldo_diario', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Tabela: saldo diário (ou por segmento)' },
+  { id: 'comparativo', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Colunas: total planejado × total efetivo por categoria' },
+  { id: 'categorias', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Barras: gastos por categoria' },
+  { id: 'rosca', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Pizza: distribuição do gasto efetivo' },
+  { id: 'segcat_grafico', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Colunas empilhadas: gasto por categoria em cada segmento' },
+  { id: 'segcat_tabela', fase: 'viagem', grupo: 'Gráficos e tabelas', nome: 'Tabela: gasto por categoria em cada segmento' },
+];
+const FASES = [
+  { id: 'plano', nome: 'Planejamento', sub: 'O que ajuda antes de sair de casa.' },
+  { id: 'viagem', nome: 'Acompanhamento da viagem', sub: 'O que ajuda durante e depois da viagem.' },
 ];
 const PAINEL_PADRAO = ['contagem', 'estimado', 'efetivo', 'hospedagem', 'desloc', 'passeios', 'proximo',
   'evolucao', 'comparativo', 'categorias', 'segmentos', 'eventos'];
@@ -478,6 +485,38 @@ function porCategoria() {
   }));
 }
 
+/** As categorias da maior para a menor em gasto planejado (empate: maior gasto efetivo). */
+const porPlanejado = () => porCategoria().sort((a, b) => b.planejado - a.planejado || b.efetivo - a.efetivo);
+
+/**
+ * Divide o valor de um dia entre os segmentos dele: num dia de transição, metade para cada um
+ * (com mais segmentos no mesmo dia, partes iguais). Devolve [[chave, parte]…].
+ */
+function ratear(dia, valor) {
+  const v = E.d.viagem;
+  if (dia < v.inicio) return [['antes', valor]];
+  if (dia > v.fim) return [['depois', valor]];
+  const segs = E.d.segmentos.filter(s => s.inicio <= dia && dia <= s.fim);
+  return segs.length ? segs.map(s => [s.id, valor / segs.length]) : [['nenhum', valor]];
+}
+
+/** Linhas por segmento, na ordem da viagem: {nome, cor, quando, planejado, efetivo, cats: {categoria: efetivo}}. */
+function porSegmento() {
+  const nova = (nome, cor = '', quando = '') => ({ nome, cor, quando, planejado: 0, efetivo: 0, cats: {} });
+  const mapa = new Map([['antes', nova('Antes da viagem')],
+    ...E.d.segmentos.map(s => [s.id, nova(s.nome, s.cor, `${curta(s.inicio)} a ${curta(s.fim)}`)]),
+    ['nenhum', nova('Sem segmento')], ['depois', nova('Depois da viagem')]]);
+  for (const [dia, cats] of Object.entries(planejadoPorDia()))
+    for (const [k, parte] of ratear(dia, Object.values(cats).reduce((a, b) => a + b, 0))) mapa.get(k).planejado += parte;
+  for (const c of E.d.custos)
+    for (const [k, parte] of ratear(c.data, c.valor)) {
+      const l = mapa.get(k);
+      l.efetivo += parte;
+      l.cats[c.categoria] = (l.cats[c.categoria] || 0) + parte;
+    }
+  return [...mapa.entries()].filter(([k, l]) => typeof k === 'number' || l.planejado || l.efetivo).map(([, l]) => l);
+}
+
 /** Pontos do gráfico de evolução, com "Antes" e "Depois" quando há gasto efetivo fora do período. */
 function serieEvolucao() {
   const v = E.d.viagem, plano = planejadoPorDia(), efetivo = {};
@@ -486,7 +525,7 @@ function serieEvolucao() {
     efetivo[chave] = (efetivo[chave] || 0) + c.valor;
   }
   const pontos = intervalo(v.inicio, v.fim).map(d => ({
-    rotulo: curta(d), p: Object.values(plano[d] || {}).reduce((a, b) => a + b, 0), e: efetivo[d] || 0,
+    dia: d, rotulo: curta(d), p: Object.values(plano[d] || {}).reduce((a, b) => a + b, 0), e: efetivo[d] || 0,
   }));
   if (efetivo.Antes) pontos.unshift({ rotulo: 'Antes', p: 0, e: efetivo.Antes });
   if (efetivo.Depois) pontos.push({ rotulo: 'Depois', p: 0, e: efetivo.Depois });
@@ -523,20 +562,28 @@ function resumo() {
 let graficos = [];
 function limparGraficos() { graficos.forEach(g => g.dispose()); graficos = []; }
 function grafico(el, opcao) {
-  if (!el || !window.echarts) return;
+  if (!el || !window.echarts) return null;
   const g = echarts.init(el);
   const eixo = { axisLine: { lineStyle: { color: css('--borda') } }, axisLabel: { color: css('--suave') }, splitLine: { lineStyle: { color: css('--borda') } } };
   const mesclar = e => (e ? { ...eixo, ...e, axisLabel: { ...eixo.axisLabel, ...e.axisLabel } } : e);
   g.setOption({
     textStyle: { fontFamily: 'Segoe UI, system-ui, sans-serif', color: css('--texto') },
     animationDuration: 300,
-    tooltip: { trigger: opcao.series[0].type === 'pie' ? 'item' : 'axis', valueFormatter: moeda,
-      backgroundColor: css('--cartao'), borderColor: css('--borda'), textStyle: { color: css('--texto') } },
     legend: { textStyle: { color: css('--suave') }, bottom: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12 },
     ...opcao, xAxis: mesclar(opcao.xAxis), yAxis: mesclar(opcao.yAxis),
+    tooltip: { trigger: opcao.series[0].type === 'pie' ? 'item' : 'axis', valueFormatter: moeda, confine: true,
+      backgroundColor: css('--cartao'), borderColor: css('--borda'), textStyle: { color: css('--texto') }, ...opcao.tooltip },
   });
   graficos.push(g);
+  return g;
 }
+
+/** Espaço para uma legenda que quebra em várias linhas, no pé do gráfico. */
+const alturaLegenda = (n, largura) => Math.ceil(n / Math.max(1, Math.floor(largura / 112))) * 22 + 6;
+
+/** Saldo em centavos exatos (sem "-0,00") e a classe de cor dele. */
+const saldoDe = (p, e) => Math.round((p - e) * 100) / 100 || 0;
+const classeSaldo = v => (v < 0 ? 'neg' : v > 0 ? 'pos' : '');
 let relogioJanela;
 addEventListener('resize', () => {
   graficos.forEach(g => g.resize());
@@ -544,7 +591,31 @@ addEventListener('resize', () => {
   relogioJanela = setTimeout(() => { if (E.d && E.pagina === 'inicio' && !$('dialog[open]')) desenhar(); }, 250);
 });
 
+/**
+ * Faixas dos segmentos no eixo dos dias, em unidades de dia (o dia i ocupa de i a i+1).
+ * Como no Calendário, num dia de transição cada segmento fica com metade; os que se sobrepõem descem uma linha.
+ */
+function faixasDoEixo(pontos) {
+  const segs = E.d.segmentos, pos = new Map(pontos.map((x, i) => [x.dia, i]));
+  const transicao = d => {
+    const doDia = segs.filter(s => s.inicio <= d && d <= s.fim);
+    const sai = doDia.find(s => s.fim === d && s.inicio < d), entra = doDia.find(s => s.inicio === d && s.fim > d);
+    return doDia.length === 2 && sai && entra;
+  };
+  const linhas = [];                               // fim da última faixa de cada linha
+  return segs.filter(s => pos.has(s.inicio) && pos.has(s.fim)).map(s => ({
+    s, de: pos.get(s.inicio) + (s.fim > s.inicio && transicao(s.inicio) ? .5 : 0),
+    ate: pos.get(s.fim) + (s.fim > s.inicio && transicao(s.fim) ? .5 : 1),
+  })).sort((a, b) => a.de - b.de).map(f => {
+    let linha = linhas.findIndex(fim => fim <= f.de);
+    if (linha < 0) linha = linhas.length;
+    linhas[linha] = f.ate;
+    return { ...f, linha };
+  });
+}
+
 function graficoEvolucao(el) {
+  if (!el) return;
   const pontos = serieEvolucao();
   const acumulado = E.config.evolucao !== 'diario';
   let p = 0, e = 0;
@@ -553,15 +624,47 @@ function graficoEvolucao(el) {
   const h = curta(hoje()), iHoje = hoje() <= E.d.viagem.fim ? pontos.findIndex(x => x.rotulo === h) : -1;
   const serieE = pontos.map((x, i) => (acumulado && iHoje >= 0 && i > iHoje ? null : +(acumulado ? (e += x.e) : x.e).toFixed(2)));
   const tipo = acumulado ? { type: 'line', symbolSize: 6, lineStyle: { width: 3 } } : { type: 'bar', barMaxWidth: 18, itemStyle: { borderRadius: [3, 3, 0, 0] } };
-  grafico(el, {
-    grid: { left: 8, right: 14, top: 14, bottom: 34, containLabel: true },
-    xAxis: { type: 'category', data: pontos.map(x => x.rotulo), boundaryGap: !acumulado },
+  const faixas = E.config.evolucao_segmentos === '1' ? faixasDoEixo(pontos) : [];
+  const espaco = faixas.length ? (Math.max(...faixas.map(f => f.linha)) + 1) * 20 + 6 : 0;
+  if (espaco) el.style.height = `${280 + espaco}px`;
+
+  const linhaDica = (cor, nome, valor, classe = '') => `<div class="dica-linha"><i style="background:${cor}"></i>${nome}<b class="${classe}">${valor}</b></div>`;
+  const g = grafico(el, {
+    grid: { left: 8, right: 14, top: 14, bottom: 34 + espaco, containLabel: true },
+    xAxis: { type: 'category', data: pontos.map(x => x.rotulo), boundaryGap: !acumulado || !!faixas.length },
     yAxis: { type: 'value', axisLabel: { formatter: moedaCurta } },
+    tooltip: {
+      formatter: itens => {
+        const i = itens[0].dataIndex, x = pontos[i], efet = serieE[i], saldo = saldoDe(serieP[i], efet || 0);
+        const segs = x.dia ? E.d.segmentos.filter(q => q.inicio <= x.dia && x.dia <= q.fim).map(q => esc(q.nome)).join(' → ') : '';
+        return `<div class="dica-graf"><strong>${x.dia ? `${SEMANA[diaSemana(x.dia)]}, ${x.rotulo}` : `${x.rotulo} da viagem`}</strong>${segs ? `<small>${segs}</small>` : ''}
+          ${linhaDica(COR_PLANEJADO, 'Planejado', moeda(serieP[i]))}
+          ${linhaDica(css('--cor'), 'Efetivo', efet === null ? '—' : moeda(efet))}
+          ${efet === null ? '' : linhaDica('transparent', 'Saldo', moeda(saldo), classeSaldo(saldo))}</div>`;
+      },
+    },
     series: [
       { name: 'Planejado', data: serieP, color: COR_PLANEJADO, ...tipo },
       { name: 'Efetivo', data: serieE, color: css('--cor'), ...tipo },
     ],
   });
+  if (g && faixas.length) desenharFaixas(el, g, faixas, pontos.length, espaco);
+}
+
+/** Barra dos segmentos logo abaixo das datas, alinhada com os dias do gráfico. */
+function desenharFaixas(el, g, faixas, n, espaco) {
+  const centro = i => g.convertToPixel({ xAxisIndex: 0 }, i);
+  const c0 = centro(0), passo = n > 1 ? centro(1) - c0 : 2 * (el.clientWidth - 14 - c0);
+  const barra = document.createElement('div');
+  barra.className = 'faixas-eixo';
+  barra.style.cssText = `top:${el.clientHeight - 34 - espaco + 4}px;height:${espaco}px`;
+  barra.innerHTML = faixas.map(f => `<span class="faixa ini fim" title="${esc(f.s.nome)}" style="left:${c0 + (f.de - .5) * passo + 1}px;
+    width:${(f.ate - f.de) * passo - 2}px;top:${f.linha * 20}px;background:${f.s.cor};color:${textoSobre(f.s.cor)}">${esc(f.s.nome)}</span>`).join('');
+  el.parentElement.appendChild(barra);
+  // Se algum nome não couber na faixa, a legenda completa aparece embaixo do gráfico.
+  if ([...barra.children].some(x => x.scrollWidth > x.clientWidth))
+    el.parentElement.insertAdjacentHTML('afterend', `<p class="legenda-segs">${faixas.map(f =>
+      `<span><i style="background:${f.s.cor}"></i>${esc(f.s.nome)}</span>`).join('')}</p>`);
 }
 
 function graficoColunas(el) {
@@ -581,7 +684,7 @@ function graficoColunas(el) {
 
 /** Colunas lado a lado por categoria: total planejado (cinza) × total efetivo (cor do app). */
 function graficoComparativo(el) {
-  const linhas = porCategoria().filter(l => l.planejado || l.efetivo);
+  const linhas = porPlanejado().filter(l => l.planejado || l.efetivo);
   const largura = el?.clientWidth || 0;
   const estreito = largura < 560;
   // Os valores em cima das colunas só aparecem quando cabem (cerca de 100 px por categoria).
@@ -598,17 +701,91 @@ function graficoComparativo(el) {
   });
 }
 
+// Cada categoria tem sempre a mesma cor, em qualquer gráfico.
+const CORES_CATEGORIA = {
+  'Hospedagem': '#0f8a7a', 'Passeios': '#2f7de1', 'Deslocamentos': '#e0663a', 'Combustível': '#d9a514',
+  'Alimentação': '#b05ad6', 'Lazer': '#d6457a', 'Compras': '#3aa7c9', 'Outros': '#7a8794',
+};
+const legendaCategorias = () => ({ textStyle: { color: css('--suave') }, bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, itemGap: 8 });
+
 function graficoRosca(el) {
-  const dados = porCategoria().filter(l => l.efetivo > 0).map(l => ({ name: l.cat, value: +l.efetivo.toFixed(2) }));
+  if (!el) return;
+  const dados = porCategoria().filter(l => l.efetivo > 0)
+    .map(l => ({ name: l.cat, value: +l.efetivo.toFixed(2), itemStyle: { color: CORES_CATEGORIA[l.cat] } }));
+  // A pizza e os seus rótulos ocupam os 250 px de cima; a legenda fica abaixo deles, sem encostar.
+  el.style.height = `${250 + 14 + alturaLegenda(dados.length, el.clientWidth)}px`;
   grafico(el, {
-    color: ['#0f8a7a', '#2f7de1', '#e0663a', '#d9a514', '#b05ad6', '#d6457a', '#3aa7c9', '#7a8794'],
-    legend: { textStyle: { color: css('--suave') }, bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, itemGap: 8 },
+    legend: legendaCategorias(),
     series: [{
-      type: 'pie', radius: ['48%', '72%'], center: ['50%', '42%'], data: dados,
+      type: 'pie', radius: [58, 88], center: ['50%', 124], data: dados,
       itemStyle: { borderColor: css('--cartao'), borderWidth: 2 },
-      label: { color: css('--texto'), formatter: '{d}%' }, labelLine: { length: 8, length2: 6 },
+      label: { color: css('--texto'), overflow: 'none', formatter: x => `${numeroBr(x.percent, 1)}%` }, labelLine: { length: 8, length2: 6 },
     }],
   });
+}
+
+/** Uma coluna por segmento, empilhando o que foi gasto em cada categoria. */
+function graficoSegmentoCategoria(el) {
+  if (!el) return;
+  const linhas = porSegmento().filter(l => l.efetivo);
+  const cats = E.categorias.filter(c => linhas.some(l => l.cats[c]));
+  const estreito = el.clientWidth / Math.max(1, linhas.length) < 90;
+  const legenda = alturaLegenda(cats.length, el.clientWidth);
+  el.style.height = `${270 + legenda}px`;
+  grafico(el, {
+    grid: { left: 8, right: 14, top: 14, bottom: legenda + 10, containLabel: true },
+    legend: legendaCategorias(),
+    xAxis: { type: 'category', data: linhas.map(l => l.nome), axisLabel: { interval: 0, rotate: estreito ? 35 : 0, width: 110, overflow: 'truncate' } },
+    yAxis: { type: 'value', axisLabel: { formatter: moedaCurta } },
+    tooltip: {
+      axisPointer: { type: 'shadow' },
+      formatter: itens => {
+        const l = linhas[itens[0].dataIndex];
+        return `<div class="dica-graf"><strong>${esc(l.nome)}</strong>${l.quando ? `<small>${l.quando}</small>` : ''}
+          ${cats.filter(c => l.cats[c]).sort((a, b) => l.cats[b] - l.cats[a]).map(c =>
+            `<div class="dica-linha"><i style="background:${CORES_CATEGORIA[c]}"></i>${c}<b>${moeda(l.cats[c])}</b></div>`).join('')}
+          <div class="dica-linha total"><i></i>Total<b>${moeda(l.efetivo)}</b></div></div>`;
+      },
+    },
+    series: cats.map(c => ({ name: c, type: 'bar', stack: 'gasto', barMaxWidth: 56, color: CORES_CATEGORIA[c],
+      data: linhas.map(l => +(l.cats[c] || 0).toFixed(2)) })),
+  });
+}
+
+const bolaSeg = l => (l.cor ? `<i class="bola" style="background:${l.cor}"></i>` : '');
+const reais = v => `<span class="rs">R$ </span>${numeroBr(v)}`;
+
+/** Segmentos nas linhas e categorias nas colunas; quanto maior o gasto, mais forte o fundo da célula. */
+function tabelaSegmentoCategoria() {
+  const linhas = porSegmento().filter(l => l.efetivo || l.cor);
+  const cats = E.categorias.filter(c => linhas.some(l => l.cats[c]));
+  const max = Math.max(1, ...linhas.flatMap(l => Object.values(l.cats)));
+  const total = c => linhas.reduce((t, l) => t + (l.cats[c] || 0), 0);
+  return `<div class="tab-rolar"><table class="tab-dados tab-cats"><thead><tr><th>Segmento</th><th class="n">Total</th>${cats.map(c => `<th class="n">${c}</th>`).join('')}</tr></thead>
+    <tbody>${linhas.map(l => `<tr><td class="nome">${bolaSeg(l)}${esc(l.nome)}</td><td class="n forte">${numeroBr(l.efetivo)}</td>${cats.map(c => (l.cats[c]
+      ? `<td class="n" style="background:color-mix(in srgb, var(--cor) ${Math.round(6 + 34 * l.cats[c] / max)}%, transparent)">${numeroBr(l.cats[c])}</td>`
+      : '<td class="n vazio">–</td>')).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><td class="nome">Total</td><td class="n">${numeroBr(soma(E.d.custos))}</td>${cats.map(c => `<td class="n">${numeroBr(total(c))}</td>`).join('')}</tr></tfoot></table></div>
+    <p class="legenda">Gasto efetivo, em reais. Em dias de transição, cada segmento fica com metade.</p>`;
+}
+
+/** Planejado, efetivo e saldo de cada dia da viagem, ou somados por segmento. */
+function tabelaSaldo() {
+  const agrupar = E.config.saldo_agrupar === '1' && E.d.segmentos.length > 0;
+  const h = hoje(), segs = d => E.d.segmentos.filter(s => s.inicio <= d && d <= s.fim);
+  const linhas = agrupar
+    ? porSegmento().map(l => ({ data: l.quando || '—', seg: bolaSeg(l) + esc(l.nome), p: l.planejado, e: l.efetivo }))
+    : serieEvolucao().map(x => ({
+      data: x.dia ? `${x.rotulo} <small>${SEMANA[diaSemana(x.dia)].toLowerCase()}</small>` : x.rotulo,
+      seg: (x.dia && segs(x.dia).map(s => `<span class="um-seg">${bolaSeg(s)}${esc(s.nome)}</span>`).join('')) || '—',
+      p: x.p, e: x.e, futuro: x.dia > h, hoje: x.dia === h }));
+  const celula = (p, e) => { const v = saldoDe(p, e); return `<td class="n saldo ${classeSaldo(v)}">${v < 0 ? '−' : ''}${reais(Math.abs(v))}</td>`; };
+  const tp = linhas.reduce((t, l) => t + l.p, 0), te = linhas.reduce((t, l) => t + l.e, 0);
+  return `<div class="tab-rolar"><table class="tab-dados tab-saldo"><thead><tr><th>Data</th><th>Segmento</th><th class="n">Gasto planejado</th><th class="n">Gasto efetivo</th><th class="n">Saldo</th></tr></thead>
+    <tbody>${linhas.map(l => `<tr class="${l.futuro ? 'futuro' : ''} ${l.hoje ? 'e-hoje' : ''}"><td class="data">${l.data}</td><td class="nome">${l.seg}</td>
+      <td class="n">${reais(l.p)}</td><td class="n">${reais(l.e)}</td>${celula(l.p, l.e)}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="2">Total</td><td class="n">${reais(tp)}</td><td class="n">${reais(te)}</td>${celula(tp, te)}</tr></tfoot></table></div>
+    ${agrupar ? '<p class="legenda">Em dias de transição, cada segmento fica com metade do planejado e do efetivo.</p>' : ''}`;
 }
 
 // ------------------------------------------------------------------ página inicial
@@ -666,7 +843,7 @@ function ajustarRotulos() {
 }
 
 function barrasPorCategoria() {
-  const linhas = porCategoria();
+  const linhas = porPlanejado();
   const max = Math.max(1, ...linhas.map(l => Math.max(l.efetivo, l.planejado)));
   return linhas.map(l => `<div class="cat">
       <span class="rot">${icone(l.cat)}${l.cat}</span>
@@ -709,7 +886,8 @@ function paginaInicio() {
     evolucao: () => `<div class="cartao"><header><h2>Planejado × efetivo, dia a dia</h2>
         <div class="segmentado"><button data-evolucao="acumulado" class="${acumulado ? 'ativo' : ''}">Acumulado</button>
           <button data-evolucao="diario" class="${acumulado ? '' : 'ativo'}">Por dia</button></div></header>
-      <div class="graf" id="graf-evolucao"></div></div>`,
+      ${segmentos.length ? `<label class="opcao opcao-graf"><input type="checkbox" id="evol-segmentos" ${E.config.evolucao_segmentos === '1' ? 'checked' : ''}><span>Mostrar segmentos</span></label>` : ''}
+      <div class="graf-caixa"><div class="graf" id="graf-evolucao"></div></div></div>`,
     segmentos: () => `<div class="cartao"><header><h2>Segmentos</h2><button class="mini" data-novo="segmentos:">+</button></header>
       ${segmentos.length ? `<ul class="lista">${segmentos.map(s => `<li><button data-editar="segmentos:${s.id}">
         <span class="bola" style="background:${s.cor}"></span><span class="nome">${esc(s.nome)}</span>
@@ -718,6 +896,13 @@ function paginaInicio() {
     categorias: () => `<div class="cartao"><header><h2>Gastos por categoria</h2></header>${barrasPorCategoria()}</div>`,
     comparativo: () => `<div class="cartao"><header><h2>Planejado × efetivo por categoria</h2></header>
       ${r.planejado || r.efetivo ? '<div class="graf" id="graf-comparativo"></div>' : '<p class="nada">Ainda não há gastos planejados nem efetivos.</p>'}</div>`,
+    saldo_diario: () => `<div class="cartao"><header><h2>Saldo diário</h2>
+        ${segmentos.length ? `<button class="mini ${E.config.saldo_agrupar === '1' ? 'primario' : ''}" data-acao="saldo-agrupar" aria-pressed="${E.config.saldo_agrupar === '1'}">Agrupar por segmento</button>` : ''}</header>
+      ${tabelaSaldo()}</div>`,
+    segcat_grafico: () => `<div class="cartao"><header><h2>Gasto por categoria em cada segmento</h2></header>
+      ${r.efetivo ? '<div class="graf" id="graf-segcat"></div>' : '<p class="nada">Ainda não há gastos efetivos lançados.</p>'}</div>`,
+    segcat_tabela: () => `<div class="cartao"><header><h2>Categorias × segmentos</h2></header>
+      ${r.efetivo ? tabelaSegmentoCategoria() : '<p class="nada">Ainda não há gastos efetivos lançados.</p>'}</div>`,
     rosca: () => `<div class="cartao"><header><h2>Distribuição do gasto efetivo</h2></header>
       ${r.efetivo ? '<div class="graf rosca" id="graf-rosca"></div>' : '<p class="nada">Ainda não há gastos efetivos lançados.</p>'}</div>`,
     eventos: () => `<div class="cartao"><header><h2>Eventos</h2><button class="mini" data-novo="eventos:">+</button></header>
@@ -741,12 +926,13 @@ function paginaInicio() {
     ${avisoRevisar()}
     <div class="resumo">${montar(cartoes, Object.keys(cartoes))}</div>
     <div class="duas ${lado ? '' : 'so'}">
-      <div class="coluna"><div class="cartao">${calendario()}</div>${montar(paineis, ['evolucao', 'comparativo'])}</div>
+      <div class="coluna"><div class="cartao">${calendario()}</div>${montar(paineis, ['evolucao', 'saldo_diario', 'comparativo', 'segcat_grafico', 'segcat_tabela'])}</div>
       ${lado ? `<div class="coluna">${lado}</div>` : ''}
     </div>`;
   ajustarRotulos();
   graficoEvolucao($('#graf-evolucao'));
   graficoComparativo($('#graf-comparativo'));
+  graficoSegmentoCategoria($('#graf-segcat'));
   graficoRosca($('#graf-rosca'));
 }
 
@@ -831,6 +1017,7 @@ function paginaCustos() {
   const h = hoje();
   const dia = E.ultimoDia || (h >= v.inicio && h <= v.fim ? h : v.inicio);
   const novo = { data: dia, categoria: E.ultimaCategoria || E.categorias[0], descricao: '', valor: 0 };
+  const recentes = [...custos].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id);
   const emGrafico = E.config.gastos_visao === 'grafico';
   const ficha = (nome, valor, extra = '') => `<div class="ficha ${extra}">${icone(nome)}<div><small>${nome}</small><b>${moeda(valor)}</b></div></div>`;
   $('#pag-custos').innerHTML = `
@@ -846,10 +1033,10 @@ function paginaCustos() {
           ${E.categorias.map(k => ficha(k, soma(custos.filter(c => c.categoria === k)))).join('')}</div>`}
     <div class="tabela"><table>
       <thead><tr><th class="c-dia">Dia</th><th class="c-cat">Categoria</th><th>Descrição</th><th class="c-val">Valor (R$)</th><th class="c-x"></th></tr></thead>
-      <tbody>${custos.map(linhaCusto).join('')}${linhaCusto(novo)}</tbody>
+      <tbody>${linhaCusto(novo)}${recentes.map(linhaCusto).join('')}</tbody>
       <tfoot><tr><td colspan="3">Total (${plural(custos.length, 'lançamento', 'lançamentos')})</td><td class="val">${moeda(soma(custos))}</td><td></td></tr></tfoot>
     </table></div>
-    <p class="dica">Preencha a última linha e tecle <kbd>Enter</kbd> ou <kbd>Ctrl</kbd> + <kbd>+</kbd> para adicionar o lançamento.</p>`;
+    <p class="dica">Os mais recentes aparecem primeiro. Preencha a primeira linha e tecle <kbd>Enter</kbd> ou <kbd>Ctrl</kbd> + <kbd>+</kbd> para adicionar o lançamento.</p>`;
   graficoColunas($('#graf-colunas'));
 }
 
@@ -1057,8 +1244,20 @@ async function abrirFoto(id) {
 }
 
 // ------------------------------------------------------------------ ajustes
+/** Cartões da Página inicial de uma fase (planejamento ou acompanhamento), por tipo. */
+function cartaoFase(f) {
+  const opcoes = PAINEL.filter(p => p.fase === f.id);
+  return `<div class="cartao"><header><h2>${f.nome}</h2>
+      <button class="mini" data-acao="fase-todos" data-fase="${f.id}">Todos</button>
+      <button class="mini" data-acao="fase-nenhum" data-fase="${f.id}">Nenhum</button></header>
+    <p class="sub pouco">${f.sub}</p>
+    ${[...new Set(opcoes.map(p => p.grupo))].map(g => `<h3 class="sub-titulo">${g}</h3>
+      ${opcoes.filter(p => p.grupo === g).map(p => `<label class="opcao ${p.fixo ? 'fixo' : ''}">
+        <input type="checkbox" data-painel="${p.id}" ${ativo(p.id) ? 'checked' : ''} ${p.fixo ? 'disabled' : ''}>
+        <span>${p.nome}${p.fixo ? ' <em>sempre visível</em>' : ''}</span></label>`).join('')}`).join('')}</div>`;
+}
+
 function paginaAjustes() {
-  const grupos = [...new Set(PAINEL.map(p => p.grupo))];
   const v = E.d.viagem;
   const viaKm = E.d.itens.filter(x => x.km);
   const daCapa = E.config.cores !== 'padrao';
@@ -1096,10 +1295,7 @@ function paginaAjustes() {
   $('#pag-ajustes').innerHTML = `
     <div class="topo"><div class="titulo"><h1>Configurações</h1><p>Combustível da viagem selecionada e o que aparece na Página inicial (este vale para todas as viagens).</p></div>
       <button data-acao="painel-padrao">Restaurar padrão do painel</button></div>
-    <div class="ajustes">${sinc}${aparencia}${comb}${grupos.map(g => `<div class="cartao"><header><h2>${g}</h2></header>
-      ${PAINEL.filter(p => p.grupo === g).map(p => `<label class="opcao ${p.fixo ? 'fixo' : ''}">
-        <input type="checkbox" data-painel="${p.id}" ${ativo(p.id) ? 'checked' : ''} ${p.fixo ? 'disabled' : ''}>
-        <span>${p.nome}${p.fixo ? ' <em>sempre visível</em>' : ''}</span></label>`).join('')}</div>`).join('')}</div>`;
+    <div class="ajustes">${sinc}${aparencia}${comb}${FASES.map(cartaoFase).join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ bagagem
@@ -1520,26 +1716,58 @@ function abrirVoz({ automatico = false } = {}) {
       : 'Toque e fale, por exemplo: <i>“Jantar, duzentos e vinte reais”</i>'}</p>
     <p class="voz-ouvido"></p>
     <form class="voz-texto"><input name="frase" autocomplete="off" placeholder="Ou digite (ou dite pelo teclado)…"><button class="primario">Lançar</button></form>
+    <form class="voz-manual">
+      <label class="campo"><span>Categoria</span><select name="categoria" required><option value="" selected disabled>Escolha…</option>${E.categorias.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <label class="campo"><span>Descrição</span><input name="descricao" autocomplete="off" placeholder="ex.: Jantar"></label>
+      <label class="campo"><span>Valor (R$)</span><input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+      <button class="primario">Lançar</button></form>
     <div class="voz-resultado"></div>
-    <div class="acoes"><span class="esp"></span><button data-voz="fechar">Fechar</button></div></div>`;
+    <div class="acoes"><button data-voz="modo">⌨ Digitar</button><span class="esp"></span><button data-voz="fechar">Fechar</button></div></div>`;
   const estado = $('.voz-estado', dlg), ouvido = $('.voz-ouvido', dlg), resultado = $('.voz-resultado', dlg);
   const botao = $('.microfone', dlg), campo = $('[name=frase]', dlg);
+  const caixa = $('.voz', dlg), manual = $('.voz-manual', dlg), textoInicial = estado.innerHTML;
 
   async function lancar(frase) {
     const gastos = Voz.interpretar(frase, motor.doc.custos);
     if (!gastos.length) { estado.textContent = 'Não entendi nenhum gasto. Tente de novo.'; return; }
+    if (await registrar(gastos)) { ouvido.textContent = ''; campo.value = ''; }
+  }
+
+  async function registrar(gastos) {
     const ids = [];
     try {
       for (const g of gastos) ids.push((await api('salvar', 'custos', alvo.id, { data: h, ...g })).id);
-    } catch (e) { estado.textContent = e.message; return; }
+    } catch (e) { estado.textContent = e.message; return false; }
     resultado.insertAdjacentHTML('afterbegin', `<div class="voz-lancados" data-ids="${ids.join(',')}">
       ${gastos.map(g => `<p><b>${moeda(g.valor)}</b> ${esc(g.descricao || '(sem descrição)')}<span>${g.categoria}${g.revisar ? ' · <em>a revisar</em>' : ''}</span></p>`).join('')}
       <div class="linha-botoes"><button data-voz="desfazer">Desfazer</button><button data-voz="editar">Editar</button></div></div>`);
-    estado.innerHTML = `${plural(gastos.length, 'gasto lançado', 'gastos lançados')}. Pode falar o próximo.`;
-    ouvido.textContent = '';
-    campo.value = '';
+    estado.innerHTML = `${plural(gastos.length, 'gasto lançado', 'gastos lançados')}. Pode ${caixa.classList.contains('manual') ? 'digitar' : 'falar'} o próximo.`;
     recarregar().catch(falha);
+    return true;
   }
+
+  /** Alterna entre falar e digitar (lugar barulhento, sem internet…). */
+  function trocarModo() {
+    const digitando = caixa.classList.toggle('manual');
+    $('[data-voz=modo]', dlg).textContent = digitando ? '🎤 Falar' : '⌨ Digitar';
+    estado.innerHTML = digitando ? 'Preencha o gasto e toque em Lançar.' : textoInicial;
+    reconhecedor?.abort();
+    ouvido.textContent = '';
+    if (digitando) manual.elements.categoria.focus();
+  }
+
+  manual.onsubmit = async ev => {
+    ev.preventDefault();
+    const f = manual.elements;
+    try {
+      const valor = lerValor(f.valor.value);
+      if (!valor) throw new Error('Informe o valor do gasto.');
+      if (await registrar([{ categoria: f.categoria.value, descricao: f.descricao.value.trim(), valor, revisar: 0 }])) {
+        manual.reset();
+        f.categoria.focus();
+      }
+    } catch (e) { estado.textContent = e.message; }
+  };
 
   function ouvir() {
     if (reconhecedor) { reconhecedor.stop(); return; }
@@ -1555,6 +1783,7 @@ function abrirVoz({ automatico = false } = {}) {
       ouvido.textContent = final || parcial;
     };
     r.onerror = ev => {
+      if (ev.error === 'aborted') return;          // o usuário passou a digitar ou fechou a janela
       estado.innerHTML = {
         'no-speech': 'Não ouvi nada. Toque no microfone e fale de novo.',
         'not-allowed': automatico ? 'Toque no microfone para falar.' : 'O microfone está bloqueado. Libere o microfone para o TripRET nas configurações do navegador.',
@@ -1572,10 +1801,11 @@ function abrirVoz({ automatico = false } = {}) {
     try { r.start(); } catch { reconhecedor = null; }
   }
 
-  $('form', dlg).onsubmit = ev => { ev.preventDefault(); if (campo.value.trim()) lancar(campo.value); };
+  $('.voz-texto', dlg).onsubmit = ev => { ev.preventDefault(); if (campo.value.trim()) lancar(campo.value); };
   dlg.onclick = async ev => {
     const acao = ev.target.closest('[data-voz]')?.dataset.voz;
     if (acao === 'ouvir') ouvir();
+    if (acao === 'modo') trocarModo();
     if (acao === 'fechar') dlg.close();
     const bloco = ev.target.closest('.voz-lancados');
     if (acao === 'desfazer' && bloco) {
@@ -1776,6 +2006,13 @@ document.addEventListener('click', ev => {
   else if (d.acao === 'exportar') exportarCopia().catch(falha);
   else if (d.acao === 'importar') $('#arquivo-copia').click();
   else if (d.acao === 'menu') document.body.classList.toggle('menu-aberto');
+  else if (d.acao === 'fase-todos' || d.acao === 'fase-nenhum') {
+    const ids = PAINEL.filter(p => p.fase === d.fase && !p.fixo).map(p => p.id);
+    E.painel = E.painel.filter(id => !ids.includes(id)).concat(d.acao === 'fase-todos' ? ids : []);
+    configurar('painel', JSON.stringify(E.painel));
+    desenhar();
+  }
+  else if (d.acao === 'saldo-agrupar') { configurar('saldo_agrupar', E.config.saldo_agrupar === '1' ? '0' : '1'); desenhar(); }
   else if (d.acao === 'painel-padrao') { E.painel = [...PAINEL_PADRAO]; configurar('painel', JSON.stringify(E.painel)); desenhar(); }
   else if (d.acao === 'adicionar-custo') gravarCusto(alvo.closest('tr'));
   else if (d.acao === 'voz') abrirVoz();
@@ -1820,6 +2057,9 @@ document.addEventListener('change', ev => {
     api('salvar', 'bagagem_grupos', E.d.viagem.id, { ...g, nome: t.value, id }).then(() => recarregar()).catch(falha);
   } else if ('malaTexto' in t.dataset && !t.closest('li').classList.contains('nova')) {
     gravarBagagem(t.closest('li'));
+  } else if (t.id === 'evol-segmentos') {
+    configurar('evolucao_segmentos', t.checked ? '1' : '0');
+    desenhar();
   } else if (t.dataset.painel) {
     E.painel = PAINEL.filter(p => !p.fixo && $(`[data-painel="${p.id}"]`).checked).map(p => p.id);
     configurar('painel', JSON.stringify(E.painel));
