@@ -10,14 +10,17 @@ const CATEGORIAS = ['Hospedagem', 'Passeios', 'Deslocamentos', 'Combustível', '
 // Categorias planejadas como Item planejado (as demais têm tabela própria).
 const CATEGORIAS_SIMPLES = CATEGORIAS.filter(c => !['Hospedagem', 'Passeios', 'Deslocamentos'].includes(c));
 const TIPOS_HOSPEDAGEM = ['Hotel', 'Camping', 'Casa de amigos'];
+// No lugar da data: o que é do bloco "Antes" do Planejamento, sem dia definido.
+const ANTES = 'antes';
 
 // Colunas graváveis de cada tabela de itens de uma Viagem.
+// antecipado: pago antes da viagem; o item fica nos seus dias, mas o valor conta no bloco "Antes".
 const TABELAS = {
   segmentos: ['nome', 'cor', 'inicio', 'fim'],
   eventos: ['data', 'titulo'],
-  deslocamentos: ['data', 'meio', 'comentario', 'valor', 'reservado'],
-  hospedagens: ['tipo', 'nome', 'checkin', 'checkout', 'comentario', 'valor', 'reservado'],
-  passeios: ['data', 'hora_inicio', 'hora_fim', 'titulo', 'comentario', 'valor', 'reservado'],
+  deslocamentos: ['data', 'meio', 'comentario', 'valor', 'reservado', 'antecipado'],
+  hospedagens: ['tipo', 'nome', 'checkin', 'checkout', 'comentario', 'valor', 'reservado', 'antecipado'],
+  passeios: ['data', 'hora_inicio', 'hora_fim', 'titulo', 'comentario', 'valor', 'reservado', 'antecipado'],
   itens: ['data', 'categoria', 'descricao', 'comentario', 'valor', 'km'],
   custos: ['data', 'categoria', 'descricao', 'valor', 'revisar'],   // revisar: lançado por voz sem certeza
   bagagem: ['texto', 'feito', 'ordem', 'grupo_id', 'viajante_id'],
@@ -138,6 +141,7 @@ class Motor {
     if (!(v.inicio <= dia && dia <= v.fim)) throw new ErroValidacao(`${campo}: precisa estar dentro do período da viagem.`);
     return dia;
   }
+  static _diaOuAntes(valor, v) { return valor === ANTES ? ANTES : Motor._diaDaViagem(valor, v); }
   static custoKm(v, km) {
     if (!km || !v.consumo_kml) return 0;
     const margem = 1 + (v.margem_combustivel || 0) / 100;
@@ -211,7 +215,7 @@ class Motor {
   }
 
   _impacto(vid, inicio, fim) {
-    const fora = x => x.data < inicio || x.data > fim;
+    const fora = x => x.data !== ANTES && (x.data < inicio || x.data > fim);
     const imp = {
       apagar: Object.fromEntries(['deslocamentos', 'passeios', 'itens', 'observacoes'].map(t => [t, this._daViagem(t, vid).filter(fora).length])),
       apagar_hospedagens: [], encurtar_hospedagens: [], apagar_segmentos: [], encurtar_segmentos: [],
@@ -237,7 +241,7 @@ class Motor {
     const v = this._viagem(viagemId), vid = v.id;
     const imp = this._impacto(vid, inicio, fim);
     for (const t of ['deslocamentos', 'passeios', 'itens', 'observacoes', 'status_dias'])
-      this._remover(t, x => x.viagem_id === vid && (x.data < inicio || x.data > fim));
+      this._remover(t, x => x.viagem_id === vid && x.data !== ANTES && (x.data < inicio || x.data > fim));
     for (const h of imp.apagar_hospedagens) this._remover('hospedagens', x => x.id === h.id);
     for (const h of imp.encurtar_hospedagens) Object.assign(this.doc.hospedagens.find(x => x.id === h.id), { checkin: h.checkin, checkout: h.checkout });
     for (const s of imp.apagar_segmentos) this._excluirSegmento(s.id);
@@ -289,7 +293,7 @@ class Motor {
   async api_marcar_dia(viagemId, data, campo, valor) {
     if (!['planejado', 'reservado'].includes(campo)) throw new ErroValidacao('Marcação desconhecida.');
     const v = this._viagem(viagemId);
-    data = Motor._diaDaViagem(data, v);
+    data = Motor._diaOuAntes(data, v);
     let st = this.doc.status_dias.find(x => x.viagem_id === v.id && x.data === data);
     if (!st) this.doc.status_dias.push(st = { viagem_id: v.id, data, planejado: 0, reservado: 0 });
     st[campo] = _bool(valor);
@@ -307,7 +311,7 @@ class Motor {
 
   async api_salvar_observacao(viagemId, data, texto) {
     const v = this._viagem(viagemId);
-    this._textoDoDia('observacoes', v.id, 'data', Motor._diaDaViagem(data, v), String(texto ?? '').trim());
+    this._textoDoDia('observacoes', v.id, 'data', Motor._diaOuAntes(data, v), String(texto ?? '').trim());
     await this._gravar();
     return true;
   }
@@ -328,27 +332,27 @@ class Motor {
   _validar_eventos(r) { return { data: _data(r.data, 'Data'), titulo: _texto(r.titulo, 'Título') }; }
   _validar_deslocamentos(r, v) {
     return { data: Motor._diaDaViagem(r.data, v), meio: _texto(r.meio, 'Meio'), comentario: _texto(r.comentario),
-      valor: _valor(r.valor), reservado: _bool(r.reservado) };
+      valor: _valor(r.valor), reservado: _bool(r.reservado), antecipado: _bool(r.antecipado) };
   }
   _validar_hospedagens(r, v) {
     const checkin = Motor._diaDaViagem(r.checkin, v, 'Check-in'), checkout = Motor._diaDaViagem(r.checkout, v, 'Check-out');
     if (checkout <= checkin) throw new ErroValidacao('O check-out precisa ser depois do check-in.');
     const tipo = _texto(r.tipo);
     if (!TIPOS_HOSPEDAGEM.includes(tipo)) throw new ErroValidacao('Tipo de hospedagem inválido.');
-    return { tipo, nome: _texto(r.nome), checkin, checkout, comentario: _texto(r.comentario), valor: _valor(r.valor), reservado: _bool(r.reservado) };
+    return { tipo, nome: _texto(r.nome), checkin, checkout, comentario: _texto(r.comentario), valor: _valor(r.valor), reservado: _bool(r.reservado), antecipado: _bool(r.antecipado) };
   }
   _validar_passeios(r, v) {
     const ini = _hora(r.hora_inicio), fim = _hora(r.hora_fim);
     if (fim && !ini) throw new ErroValidacao('Informe o horário de início do passeio.');
     if (ini && fim && fim < ini) throw new ErroValidacao('O horário de término não pode ser antes do início.');
     return { data: Motor._diaDaViagem(r.data, v), hora_inicio: ini, hora_fim: fim, titulo: _texto(r.titulo, 'Passeio'),
-      comentario: _texto(r.comentario), valor: _valor(r.valor), reservado: _bool(r.reservado) };
+      comentario: _texto(r.comentario), valor: _valor(r.valor), reservado: _bool(r.reservado), antecipado: _bool(r.antecipado) };
   }
   _validar_itens(r, v) {
     const categoria = _texto(r.categoria);
     if (!CATEGORIAS_SIMPLES.includes(categoria)) throw new ErroValidacao('Categoria inválida.');
     const km = categoria === 'Combustível' ? _valor(r.km) : 0;
-    return { data: Motor._diaDaViagem(r.data, v), categoria, descricao: _texto(r.descricao, 'Descrição'),
+    return { data: Motor._diaOuAntes(r.data, v), categoria, descricao: _texto(r.descricao, 'Descrição'),
       comentario: _texto(r.comentario), valor: km ? Motor.custoKm(v, km) : _valor(r.valor), km };
   }
   _validar_bagagem(r, v) {

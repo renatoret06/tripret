@@ -211,6 +211,7 @@ nav hr { border: none; border-top: 1px solid var(--borda); margin: 8px 4px; }
 .item p { margin: 2px 0 0; color: var(--suave); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .selo { display: inline-block; font-size: 11px; border-radius: 9px; padding: 0 7px; margin-top: 4px; background: var(--hover); color: var(--suave); }
 .selo.ok { background: rgba(31, 157, 97, .15); color: var(--ok); font-weight: 600; }
+.selo.antes { background: var(--cor-suave); color: var(--cor); font-weight: 600; }
 .saida { font-size: 12.5px; color: var(--suave); margin: 0 2px 5px; }
 .obs { width: 100%; min-height: 70px; resize: vertical; font-size: 13px; }
 

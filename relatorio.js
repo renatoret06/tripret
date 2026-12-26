@@ -18,10 +18,11 @@ const REL = (() => {
   function planejadoPorDia(d) {
     const mapa = {};
     const somar = (dia, cat, valor) => { if (valor) { mapa[dia] ??= {}; mapa[dia][cat] = (mapa[dia][cat] || 0) + valor; } };
-    for (const x of d.deslocamentos) somar(x.data, 'Deslocamentos', x.valor);
-    for (const x of d.passeios) somar(x.data, 'Passeios', x.valor);
+    for (const x of d.deslocamentos) somar(x.antecipado ? ANTES : x.data, 'Deslocamentos', x.valor);
+    for (const x of d.passeios) somar(x.antecipado ? ANTES : x.data, 'Passeios', x.valor);
     for (const x of d.itens) somar(x.data, x.categoria, x.valor);
     for (const x of d.hospedagens) {
+      if (x.antecipado) { somar(ANTES, 'Hospedagem', x.valor); continue; }
       const noites = diasDe(x.checkin, x.checkout).slice(0, -1);
       for (const n of noites) somar(n, 'Hospedagem', x.valor / noites.length);
     }
@@ -35,7 +36,8 @@ const REL = (() => {
       efetivo[k] = (efetivo[k] || 0) + c.valor;
     }
     const pontos = diasDe(v.inicio, v.fim).map(x => [curta(x), soma(Object.values(plano[x] || {})), efetivo[x] || 0]);
-    if (efetivo.Antes) pontos.unshift(['Antes', 0, efetivo.Antes]);
+    const pAntes = soma(Object.values(plano[ANTES] || {}));
+    if (pAntes || efetivo.Antes) pontos.unshift(['Antes', pAntes, efetivo.Antes || 0]);
     if (efetivo.Depois) pontos.push(['Depois', 0, efetivo.Depois]);
     return pontos;
   }
@@ -92,14 +94,30 @@ const REL = (() => {
       + `<td class="barras"><i style="width:${(planoCat[c] / maior * 100).toFixed(1)}%;background:${COR_PLANEJADO}"></i>`
       + `<i style="width:${(efetCat[c] / maior * 100).toFixed(1)}%;background:${COR_EFETIVO}"></i></td></tr>`).join('');
 
+    // No dia, o item pago antes aparece sem o valor, que está no bloco "Antes".
+    const noDia = x => (x.antecipado ? 0 : x.valor), pagoAntes = x => (x.antecipado ? 'Pago antes da viagem. ' : '');
+    function blocoAntes() {
+      const pagos = l => l.filter(x => x.antecipado);
+      const desl = pagos(d.deslocamentos).map(x => item(x.meio, x.valor, `${curta(x.data)}. ${x.comentario}`.trim(), !!x.reservado));
+      const hosp = pagos(d.hospedagens).map(x => item(x.nome || x.tipo, x.valor, `${x.tipo}, ${curta(x.checkin)} a ${curta(x.checkout)}. ${x.comentario}`.trim(), !!x.reservado));
+      const pas = pagos(d.passeios).map(x => item(x.titulo, x.valor, `${curta(x.data)}. ${x.comentario}`.trim(), !!x.reservado));
+      const itens = d.itens.filter(x => x.data === ANTES).map(x => item(`${x.categoria}: ${x.descricao}`, x.valor, x.comentario));
+      const obs = d.observacoes[ANTES] || '';
+      if (!desl.length && !hosp.length && !pas.length && !itens.length && !obs) return '';
+      return `<section class="dia"><header><h3>Planejado antes da viagem</h3></header>`
+        + `<p class="totais">Planejado: <b>${moeda(soma(Object.values(planoDia[ANTES] || {})))}</b> · Efetivo: <b>${moeda(soma(d.custos.filter(x => x.data < v.inicio).map(x => x.valor)))}</b></p>`
+        + lista('Deslocamentos', desl) + lista('Hospedagem', hosp) + lista('Passeios', pas) + lista('Outros itens planejados', itens)
+        + (obs ? `<h4>Observações</h4><p class="pre">${escape(obs)}</p>` : '') + '</section>';
+    }
+
     function blocoDia(dia, ordem) {
       const chips = d.segmentos.filter(s => s.inicio <= dia && dia <= s.fim)
         .map(s => `<span class="seg" style="background:${escape(s.cor)};color:${textoSobre(s.cor)}">${escape(s.nome)}</span>`).join('');
-      const desl = d.deslocamentos.filter(x => x.data === dia).map(x => item(x.meio, x.valor, x.comentario, !!x.reservado));
+      const desl = d.deslocamentos.filter(x => x.data === dia).map(x => item(x.meio, noDia(x), pagoAntes(x) + x.comentario, !!x.reservado));
       const hosp = d.hospedagens.filter(x => x.checkin <= dia && dia < x.checkout)
-        .map(x => item(x.nome || x.tipo, 0, `${x.tipo}, ${curta(x.checkin)} a ${curta(x.checkout)}. ${x.comentario}`.trim(), !!x.reservado));
+        .map(x => item(x.nome || x.tipo, 0, `${x.tipo}, ${curta(x.checkin)} a ${curta(x.checkout)}. ${pagoAntes(x)}${x.comentario}`.trim(), !!x.reservado));
       const pas = d.passeios.filter(x => x.data === dia).map(x => item(
-        (x.hora_inicio ? `${x.hora_inicio}${x.hora_fim ? '–' + x.hora_fim : ''} ` : '') + x.titulo, x.valor, x.comentario, !!x.reservado));
+        (x.hora_inicio ? `${x.hora_inicio}${x.hora_fim ? '–' + x.hora_fim : ''} ` : '') + x.titulo, noDia(x), pagoAntes(x) + x.comentario, !!x.reservado));
       const itens = d.itens.filter(x => x.data === dia).map(x => item(`${x.categoria}: ${x.descricao}`, x.valor, x.comentario));
       const gastos = d.custos.filter(x => x.data === dia);
       const listaGastos = gastos.map(x => item(x.descricao ? `${x.categoria}: ${x.descricao}` : x.categoria, x.valor));
@@ -117,7 +135,7 @@ const REL = (() => {
     }
 
     const fora = [...new Set([...d.custos.map(x => x.data), ...Object.keys(d.diario), ...d.fotos.map(f => f.data)])].sort();
-    const antes = fora.filter(x => x < v.inicio).map(x => blocoDia(x)).join('');
+    const antes = blocoAntes() + fora.filter(x => x < v.inicio).map(x => blocoDia(x)).join('');
     const depois = fora.filter(x => x > v.fim).map(x => blocoDia(x)).join('');
     const eventos = lista('', d.eventos.map(e => `${curta(e.data)} · ${escape(e.titulo)}`));
     const segmentos = d.segmentos.map(s => `<span class="seg" style="background:${escape(s.cor)};color:${textoSobre(s.cor)}">${escape(s.nome)} · ${curta(s.inicio)} a ${curta(s.fim)}</span>`).join('');

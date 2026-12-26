@@ -270,8 +270,10 @@ const FORMS = {
       { nome: 'data', rotulo: 'Dia', tipo: 'date', meio: true, ...periodo() },
       { nome: 'valor', rotulo: 'Gasto planejado (R$)', tipo: 'valor', meio: true },
       { nome: 'reservado', rotulo: 'Reservado / comprado', tipo: 'check' },
+      { nome: 'antecipado', rotulo: 'Pago antes da viagem', tipo: 'check' },
       { nome: 'comentario', rotulo: 'Comentários', tipo: 'textarea' }],
-    padrao: data => ({ data }),
+    padrao: data => (data === ANTES ? { data: E.d.viagem.inicio, antecipado: 1 } : { data }),
+    aoMudar: explicarAntecipado,
   },
   hospedagens: {
     novo: 'Nova hospedagem', editar: 'Editar hospedagem',
@@ -282,8 +284,13 @@ const FORMS = {
       { nome: 'checkout', rotulo: 'Check-out', tipo: 'date', meio: true, ...periodo() },
       { nome: 'valor', rotulo: 'Gasto planejado da estadia (R$)', tipo: 'valor', meio: true },
       { nome: 'reservado', rotulo: 'Reservada', tipo: 'check' },
+      { nome: 'antecipado', rotulo: 'Pago antes da viagem', tipo: 'check' },
       { nome: 'comentario', rotulo: 'Comentários', tipo: 'textarea' }],
-    padrao: data => ({ tipo: E.tipos[0], checkin: data, checkout: mais(data, 1) }),
+    padrao: data => {
+      const checkin = data === ANTES ? E.d.viagem.inicio : data;
+      return { tipo: E.tipos[0], checkin, checkout: mais(checkin, 1), antecipado: data === ANTES };
+    },
+    aoMudar: explicarAntecipado,
   },
   passeios: {
     novo: 'Novo passeio', editar: 'Editar passeio',
@@ -294,8 +301,10 @@ const FORMS = {
       { nome: 'hora_fim', rotulo: 'Até', tipo: 'time', meio: true },
       { nome: 'valor', rotulo: 'Gasto planejado (R$)', tipo: 'valor', meio: true },
       { nome: 'reservado', rotulo: 'Reservado / comprado', tipo: 'check' },
+      { nome: 'antecipado', rotulo: 'Pago antes da viagem', tipo: 'check' },
       { nome: 'comentario', rotulo: 'Comentários', tipo: 'textarea' }],
-    padrao: data => ({ data }),
+    padrao: data => (data === ANTES ? { data: E.d.viagem.inicio, antecipado: 1 } : { data }),
+    aoMudar: explicarAntecipado,
   },
   itens: {
     novo: 'Novo item', editar: 'Editar item',
@@ -303,6 +312,7 @@ const FORMS = {
       { nome: 'descricao', rotulo: 'Descrição', obrigatorio: true },
       { nome: 'categoria', rotulo: 'Categoria', tipo: 'select', opcoes: E.simples, meio: true },
       { nome: 'data', rotulo: 'Dia', tipo: 'date', meio: true, ...periodo() },
+      { nome: 'antes', rotulo: 'Gasto anterior à viagem', tipo: 'check' },
       // Só ao criar: repetir o mesmo item em vários dias (média diária de refeições, por exemplo).
       ...(item ? [] : [
         { nome: 'periodo', rotulo: 'Aplicar a um período', tipo: 'check' },
@@ -310,15 +320,26 @@ const FORMS = {
       { nome: 'km', rotulo: 'Distância do trecho (km)', tipo: 'valor', meio: true },
       { nome: 'valor', rotulo: 'Gasto planejado (R$)', tipo: 'valor', meio: true },
       { nome: 'comentario', rotulo: 'Comentários', tipo: 'textarea' }],
-    padrao: (data, categoria) => ({ data, categoria, ate: E.d.viagem.fim }),
-    aoMudar: form => { calcularCombustivel(form); calcularPeriodo(form); },
+    padrao: (data, categoria) => ({ data: data === ANTES ? E.d.viagem.inicio : data, antes: data === ANTES, categoria, ate: E.d.viagem.fim }),
+    ler: item => (item.data === ANTES ? { ...item, data: E.d.viagem.inicio, antes: 1 } : item),
+    gravar: v => ({ ...v, data: v.antes ? ANTES : v.data }),
+    aoMudar: form => {
+      form.elements.data.closest('.campo').classList.toggle('oculto', form.elements.antes.checked);
+      calcularCombustivel(form);
+      calcularPeriodo(form);
+    },
     salvarNovo: async v => {
-      if (!v.periodo || v.categoria !== 'Alimentação') return api('salvar', 'itens', E.d.viagem.id, v);
+      if (!v.periodo || v.antes || v.categoria !== 'Alimentação') return api('salvar', 'itens', E.d.viagem.id, FORMS.itens.gravar(v));
       const dias = diasDoPeriodo(v.data, v.ate);
       for (const data of dias) await api('salvar', 'itens', E.d.viagem.id, { ...v, data });
     },
   },
 };
+
+function explicarAntecipado(form) {
+  $('.calculo', form.closest('dialog')).innerHTML = form.elements.antecipado.checked
+    ? 'O valor conta no bloco <b>Antes</b>. No calendário e no planejamento, continua aparecendo na sua data.' : '';
+}
 
 const fatorMargem = () => 1 + (E.d.viagem.margem_combustivel || 0) / 100;
 const custoKm = km => (km && E.d.viagem.consumo_kml ? Math.round(km / E.d.viagem.consumo_kml * E.d.viagem.preco_combustivel * fatorMargem() * 100) / 100 : 0);
@@ -360,7 +381,7 @@ function diasDoPeriodo(de, ate) {
 function calcularPeriodo(form) {
   const el = form.elements;
   if (!el.periodo) return;
-  const pode = CATEGORIAS_COM_PERIODO.includes(el.categoria.value);
+  const pode = CATEGORIAS_COM_PERIODO.includes(el.categoria.value) && !el.antes.checked;
   el.periodo.closest('.campo').classList.toggle('oculto', !pode);
   const ligado = pode && el.periodo.checked;
   el.ate.closest('.campo').classList.toggle('oculto', !ligado);
@@ -382,8 +403,8 @@ function editarItem(tabela, id, data, extra) {
   formulario({
     titulo: item ? def.editar : def.novo + (extra ? ` de ${extra}` : ''),
     campos: def.campos(item),
-    valores: item || def.padrao(data, extra),
-    salvar: v => (!item && def.salvarNovo ? def.salvarNovo(v) : api('salvar', tabela, E.d.viagem.id, { ...v, id: item?.id })),
+    valores: item ? (def.ler?.(item) || item) : def.padrao(data, extra),
+    salvar: v => (!item && def.salvarNovo ? def.salvarNovo(v) : api('salvar', tabela, E.d.viagem.id, { ...(def.gravar?.(v) || v), id: item?.id })),
     excluir: item && (() => api('excluir', tabela, item.id)),
     aoMudar: def.aoMudar,
   });
@@ -458,7 +479,8 @@ function textoImpacto(imp, d) {
 }
 
 // ------------------------------------------------------------------ cálculos
-/** {dia: {categoria: valor}}; a Hospedagem é repartida igualmente pelas noites da estadia. */
+/** {dia: {categoria: valor}}; a Hospedagem é repartida igualmente pelas noites da estadia.
+ *  O que é pago antes da viagem fica na chave ANTES. */
 function planejadoPorDia() {
   const mapa = {};
   const somar = (dia, cat, valor) => {
@@ -466,10 +488,11 @@ function planejadoPorDia() {
     mapa[dia] ??= {};
     mapa[dia][cat] = (mapa[dia][cat] || 0) + valor;
   };
-  E.d.deslocamentos.forEach(x => somar(x.data, 'Deslocamentos', x.valor));
-  E.d.passeios.forEach(x => somar(x.data, 'Passeios', x.valor));
+  E.d.deslocamentos.forEach(x => somar(x.antecipado ? ANTES : x.data, 'Deslocamentos', x.valor));
+  E.d.passeios.forEach(x => somar(x.antecipado ? ANTES : x.data, 'Passeios', x.valor));
   E.d.itens.forEach(x => somar(x.data, x.categoria, x.valor));
   E.d.hospedagens.forEach(x => {
+    if (x.antecipado) { somar(ANTES, 'Hospedagem', x.valor); return; }
     const noites = intervalo(x.checkin, mais(x.checkout, -1));
     noites.forEach(n => somar(n, 'Hospedagem', x.valor / noites.length));
   });
@@ -495,7 +518,7 @@ const porPlanejado = () => porCategoria().sort((a, b) => b.planejado - a.planeja
  */
 function ratear(dia, valor, categoria) {
   const v = E.d.viagem;
-  if (dia < v.inicio) return [['antes', valor]];
+  if (dia === ANTES || dia < v.inicio) return [['antes', valor]];
   if (dia > v.fim) return [['depois', valor]];
   let segs = E.d.segmentos.filter(s => s.inicio <= dia && dia <= s.fim);
   if (categoria === 'Hospedagem' && segs.some(s => s.fim > dia)) segs = segs.filter(s => s.fim > dia);
@@ -520,7 +543,7 @@ function porSegmento() {
   return [...mapa.entries()].filter(([k, l]) => typeof k === 'number' || l.planejado || l.efetivo).map(([, l]) => l);
 }
 
-/** Pontos do gráfico de evolução, com "Antes" e "Depois" quando há gasto efetivo fora do período. */
+/** Pontos do gráfico de evolução, com "Antes" e "Depois" quando há gasto fora do período. */
 function serieEvolucao() {
   const v = E.d.viagem, plano = planejadoPorDia(), efetivo = {};
   for (const c of E.d.custos) {
@@ -530,7 +553,8 @@ function serieEvolucao() {
   const pontos = intervalo(v.inicio, v.fim).map(d => ({
     dia: d, rotulo: curta(d), p: Object.values(plano[d] || {}).reduce((a, b) => a + b, 0), e: efetivo[d] || 0,
   }));
-  if (efetivo.Antes) pontos.unshift({ rotulo: 'Antes', p: 0, e: efetivo.Antes });
+  const pAntes = Object.values(plano[ANTES] || {}).reduce((a, b) => a + b, 0);
+  if (pAntes || efetivo.Antes) pontos.unshift({ rotulo: 'Antes', p: pAntes, e: efetivo.Antes || 0 });
   if (efetivo.Depois) pontos.push({ rotulo: 'Depois', p: 0, e: efetivo.Depois });
   return pontos;
 }
@@ -942,29 +966,37 @@ function paginaInicio() {
 
 // ------------------------------------------------------------------ planejamento
 const selo = x => `<span class="selo ${x.reservado ? 'ok' : ''}">${x.reservado ? '✓ Reservado' : 'A reservar'}</span>`;
+const seloAntecipado = x => (x.antecipado ? ' <span class="selo antes">Pago antes</span>' : '');
 const preco = x => (x.valor ? `<span class="preco">${moeda(x.valor)}</span>` : '');
 const nota = x => (x.comentario ? `<p>${esc(x.comentario)}</p>` : '');
 
+/** Um dia da viagem ou, com d = ANTES, o bloco dos gastos anteriores a ela. */
 function blocoDia(d, i, plano) {
+  const antes = d === ANTES;
+  // No dia, o item pago antes aparece sem o preço: o valor dele está no bloco "Antes".
+  const doBloco = x => (antes ? x.antecipado : x.data === d);
+  const valor = x => (x.antecipado && !antes ? '' : preco(x));
+  const quando = x => (antes ? `<p>${SEMANA[diaSemana(x.data)]}, ${curta(x.data)}</p>` : '');
+  const selos = x => selo(x) + (antes ? '' : seloAntecipado(x));
   const { viagem: v, segmentos, deslocamentos, hospedagens, passeios, itens, observacoes } = E.d;
   const segs = segmentos.filter(s => s.inicio <= d && d <= s.fim);
   const conteudo = {
-    Deslocamentos: () => deslocamentos.filter(x => x.data === d).map(x => `<button class="item" data-editar="deslocamentos:${x.id}">
-      <div class="l1"><b>${esc(x.meio)}</b>${preco(x)}</div>${nota(x)}${selo(x)}</button>`).join(''),
+    Deslocamentos: () => deslocamentos.filter(doBloco).map(x => `<button class="item" data-editar="deslocamentos:${x.id}">
+      <div class="l1"><b>${esc(x.meio)}</b>${valor(x)}</div>${quando(x)}${nota(x)}${selos(x)}</button>`).join(''),
     Hospedagem: () => hospedagens.filter(x => x.checkout === d).map(x => `<p class="saida">Check-out: ${esc(x.nome || x.tipo)}</p>`).join('')
-      + hospedagens.filter(x => x.checkin <= d && d < x.checkout).map(x => `<button class="item" data-editar="hospedagens:${x.id}">
-        <div class="l1"><b>${esc(x.nome || x.tipo)}</b>${preco(x)}</div>
-        <p>${x.nome ? esc(x.tipo) + ' · ' : ''}noite ${dif(x.checkin, d) + 1} de ${dif(x.checkin, x.checkout)} (${curta(x.checkin)} a ${curta(x.checkout)})</p>${nota(x)}${selo(x)}</button>`).join(''),
-    Passeios: () => passeios.filter(x => x.data === d).map(x => `<button class="item" data-editar="passeios:${x.id}">
+      + hospedagens.filter(x => (antes ? x.antecipado : x.checkin <= d && d < x.checkout)).map(x => `<button class="item" data-editar="hospedagens:${x.id}">
+        <div class="l1"><b>${esc(x.nome || x.tipo)}</b>${valor(x)}</div>
+        <p>${x.nome ? esc(x.tipo) + ' · ' : ''}${antes ? plural(dif(x.checkin, x.checkout), 'noite', 'noites') : `noite ${dif(x.checkin, d) + 1} de ${dif(x.checkin, x.checkout)}`} (${curta(x.checkin)} a ${curta(x.checkout)})</p>${nota(x)}${selos(x)}</button>`).join(''),
+    Passeios: () => passeios.filter(doBloco).map(x => `<button class="item" data-editar="passeios:${x.id}">
       ${x.hora_inicio ? `<span class="hora">${x.hora_inicio}${x.hora_fim ? '–' + x.hora_fim : ''}</span>` : ''}
-      <div class="l1"><b>${esc(x.titulo)}</b>${preco(x)}</div>${nota(x)}${selo(x)}</button>`).join(''),
+      <div class="l1"><b>${esc(x.titulo)}</b>${valor(x)}</div>${quando(x)}${nota(x)}${selos(x)}</button>`).join(''),
   };
   const cartoes = E.categorias.map(cat => {
     const tabela = TABELA_DA_CATEGORIA[cat] || 'itens';
     const corpo = conteudo[cat] ? conteudo[cat]() : itens.filter(x => x.data === d && x.categoria === cat).map(x =>
       `<button class="item" data-editar="itens:${x.id}"><div class="l1"><b>${esc(x.descricao)}</b>${preco(x)}</div>
         ${x.km ? `<p>${numeroBr(x.km, x.km % 1 ? 1 : 0)} km${x.valor ? '' : ' · configure o carro em Configurações'}</p>` : ''}${nota(x)}</button>`).join('');
-    const pode = cat !== 'Hospedagem' || d < v.fim;
+    const pode = cat !== 'Hospedagem' || (antes ? v.inicio : d) < v.fim;
     const total = plano[d]?.[cat];
     return `<section class="cat-cartao"><header>${icone(cat)}<h4>${cat}</h4>
         ${total ? `<span class="subtotal">${moeda(total)}</span>` : ''}
@@ -976,12 +1008,13 @@ function blocoDia(d, i, plano) {
   const marca = (campo, rotulo) => `<label class="status-dia"><input type="checkbox" data-status="${campo}" data-dia-status="${d}"
       ${st[campo] ? 'checked' : ''}><span>${rotulo}</span></label>`;
   return `<article class="bloco ${d === hoje() ? 'hoje' : ''} ${classeStatus(st)}" data-dia="${d}">
-    <header><div class="l1"><b>${curta(d)}</b><span>${SEMANA_LONGA[diaSemana(d)]}</span><span class="ordem">Dia ${i + 1}</span></div>
-      <div class="segs">${segs.length ? segs.map(s => `<span class="seg" style="background:${s.cor};color:${textoSobre(s.cor)}">${esc(s.nome)}</span>`).join('')
+    <header><div class="l1">${antes ? '<b>Antes</b><span>da viagem</span>'
+      : `<b>${curta(d)}</b><span>${SEMANA_LONGA[diaSemana(d)]}</span><span class="ordem">Dia ${i + 1}</span>`}</div>
+      <div class="segs">${antes ? '<span class="seg sem">gastos anteriores</span>' : segs.length ? segs.map(s => `<span class="seg" style="background:${s.cor};color:${textoSobre(s.cor)}">${esc(s.nome)}</span>`).join('')
         : '<span class="seg sem">sem segmento</span>'}<span class="total-dia">${totalDia ? moeda(totalDia) : ''}</span></div></header>
     <div class="corpo">${cartoes}
       <section class="cat-cartao"><header>${icone('Observações')}<h4>Observações</h4></header>
-        <textarea class="obs" data-obs="${d}" placeholder="Anotações livres do dia">${esc(observacoes[d] || '')}</textarea></section>
+        <textarea class="obs" data-obs="${d}" placeholder="Anotações livres${antes ? '' : ' do dia'}">${esc(observacoes[d] || '')}</textarea></section>
       <section class="cat-cartao status">${marca('planejado', 'Planejamento concluído')}${marca('reservado', 'Reservas concluídas')}</section>
     </div></article>`;
 }
@@ -996,7 +1029,7 @@ function paginaPlano() {
   const plano = planejadoPorDia();
   pag.innerHTML = `<div class="topo"><div class="titulo"><h1>Planejamento</h1>
       <p>${esc(v.nome)} · ${longa(v.inicio)} a ${longa(v.fim)}</p></div></div>
-    <div class="dias">${intervalo(v.inicio, v.fim).map((d, i) => blocoDia(d, i, plano)).join('')}</div>`;
+    <div class="dias">${blocoDia(ANTES, 0, plano)}${intervalo(v.inicio, v.fim).map((d, i) => blocoDia(d, i, plano)).join('')}</div>`;
   const dias = $('.dias', pag);
   const alvo = E.irPara || (rolagem === undefined && hoje() >= v.inicio && hoje() <= v.fim ? hoje() : null);
   E.irPara = null;
